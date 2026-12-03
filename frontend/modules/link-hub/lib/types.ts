@@ -15,7 +15,7 @@ export type LinkHubTheme = {
   accent?: string
   background?: string
   mode?: "light" | "dark"
-  font?: "yekan-bakh" | "system"
+  font?: "yekan-bakh" | "system" | "kalameh"
   hero_gradient?: "none" | "accent" | "aurora" | "ocean" | "sunset" | "night"
   card_style?: "soft" | "outline" | "glass" | "solid"
   radius?: number

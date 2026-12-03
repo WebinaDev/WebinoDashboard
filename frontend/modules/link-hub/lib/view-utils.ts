@@ -31,7 +31,7 @@ export function normalizeTheme(raw: unknown): Required<Pick<LinkHubTheme, "mode"
     background:
       typeof t.background === "string" && HEX.test(t.background) ? t.background : dark ? "#0b1220" : "#f1f5f9",
     mode: dark ? "dark" : "light",
-    font: t.font === "system" ? "system" : "yekan-bakh",
+    font: t.font === "system" ? "system" : t.font === "kalameh" ? "kalameh" : "yekan-bakh",
     hero_gradient: (["none", "accent", "aurora", "ocean", "sunset", "night"] as const).includes(
       t.hero_gradient as never,
     )

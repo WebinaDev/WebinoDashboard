@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 
 import "@/builder/render/resume-fonts.css"
 import "../site/link-hub-card.css"
+import "../site/link-hub-kalameh.css"
 import type { Handlers, PublicPage } from "./LinkHubView"
 import { Glyph, host, networkOf, tilesFrom } from "./LinkHubSpotlight"
 import { LH_UI, defaultLocale, downloadVCard, localizePage, pageLocales, type LhLocale } from "./i18n"
@@ -59,7 +60,7 @@ export function LinkHubCard({ page: rawPage, handlers = {}, footer }: { page: Pu
     )
   }
   return (
-    <div className="lc-root" style={style} dir={fa ? "rtl" : "ltr"} lang={locale} key={locale}>
+    <div className="lc-root" style={style} dir={fa ? "rtl" : "ltr"} lang={locale} data-font={theme.font} key={locale}>
       <span className="lc-cell lc-cell-a" aria-hidden /><span className="lc-cell lc-cell-b" aria-hidden />
       <main className="lc-card">
         {locales.length > 1 ? (

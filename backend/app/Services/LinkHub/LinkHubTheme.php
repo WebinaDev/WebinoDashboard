@@ -10,7 +10,7 @@ final class LinkHubTheme
 {
     public const MODES = ['light', 'dark'];
 
-    public const FONTS = ['yekan-bakh', 'system'];
+    public const FONTS = ['yekan-bakh', 'system', 'kalameh'];
 
     public const GRADIENTS = ['none', 'accent', 'aurora', 'ocean', 'sunset', 'night'];
 

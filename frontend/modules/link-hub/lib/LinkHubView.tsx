@@ -22,6 +22,7 @@ import {
 } from "lucide-react"
 
 import "../site/link-hub-public.css"
+import "../site/link-hub-kalameh.css"
 import { LinkHubCard } from "./LinkHubCard"
 import { LinkHubSpotlight } from "./LinkHubSpotlight"
 import { DAY_LABELS, faDigits, heroGradient, normalizeTheme, nowIn, osmDirections, toMinutes } from "./view-utils"

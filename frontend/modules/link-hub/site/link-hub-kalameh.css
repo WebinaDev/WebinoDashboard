@@ -1,0 +1,13 @@
+/* Kalameh (Webina brand font), self-hosted from /fonts/kalameh. Used by theme.font = "kalameh" in every link-hub layout. */
+@font-face{font-family:"Kalameh";src:url("/fonts/kalameh/KalamehWeb_thin.woff2") format("woff2");font-weight:100;font-style:normal;font-display:swap}
+@font-face{font-family:"Kalameh";src:url("/fonts/kalameh/KalamehWeb_Regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Kalameh";src:url("/fonts/kalameh/KalamehWeb_Bold.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:"Kalameh";src:url("/fonts/kalameh/KalamehWeb_Black.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap}
+.lh-page[data-font="kalameh"],
+.sp-root[data-font="kalameh"],
+.lc-root[data-font="kalameh"],
+.lc-root[data-font="kalameh"][dir] .lc-card h1,
+.lc-root[data-font="kalameh"][dir] button,
+.lc-root[data-font="kalameh"][dir] input {
+  font-family: "Kalameh", Tahoma, sans-serif;
+}

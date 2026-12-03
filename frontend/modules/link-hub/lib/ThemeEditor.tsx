@@ -131,6 +131,7 @@ export function ThemeEditor({ value, onChange }: { value: LinkHubTheme; onChange
           onChange={(v) => set({ font: v })}
           options={[
             ["yekan-bakh", "یکان بخ"],
+            ["kalameh", "کلمه"],
             ["system", "فونت سیستم"],
           ]}
         />

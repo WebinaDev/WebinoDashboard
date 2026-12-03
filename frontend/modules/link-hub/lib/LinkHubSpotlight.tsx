@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent, ty
 import { ArrowUpLeft, ArrowUpRight, BookOpen, Check, Copy, Globe, Languages, Mail, MessageCircle, Phone, Sparkles, UserPlus } from "lucide-react"
 
 import "../site/link-hub-spotlight.css"
+import "../site/link-hub-kalameh.css"
 import { BlockView, type Handlers, type PublicBlock, type PublicPage } from "./LinkHubView"
 import { LH_UI, defaultLocale, downloadVCard, localizePage, pageLocales, type LhLocale } from "./i18n"
 import { faDigits, normalizeTheme } from "./view-utils"
@@ -188,7 +189,7 @@ export function LinkHubSpotlight({ page: rawPage, handlers = {}, footer }: { pag
   }
 
   return (
-    <div className="sp-root" style={style} dir={fa ? "rtl" : "ltr"} lang={locale} data-mode={theme.mode} key={locale}>
+    <div className="sp-root" style={style} dir={fa ? "rtl" : "ltr"} lang={locale} data-mode={theme.mode} data-font={theme.font} key={locale}>
       <div className="sp-bg" aria-hidden>
         <span className="sp-orb sp-orb-a" />
         <span className="sp-orb sp-orb-b" />
