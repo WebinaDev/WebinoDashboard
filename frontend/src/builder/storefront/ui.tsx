@@ -19,7 +19,7 @@ import { useThemeSettings } from "@/providers/AppProviders"
 
 import { cartCount, cartLineKey, cartServerSnapshot, cartSnapshot, clearCart, setQty, subscribeCart } from "../cart"
 import { toneClass, mapApiProduct, productCardSrcSet, type ShopProduct } from "../catalog"
-import { parseLinks, propStr } from "../props"
+import { parseLinks, propBool, propStr } from "../props"
 import type { WidgetNode } from "../types"
 import { addShopItem, removeServerLine, serverLinePrice, setServerLineQty, syncGuestCart, useGuestCheckoutAllowed, useServerCart } from "./actions"
 import { SteppedCheckoutGate } from "./stepped-checkout"
@@ -1232,9 +1232,9 @@ function DefaultStorefrontHeader({
 
   return (
     <>
-      <StorefrontTopBar />
+      {propBool(widget.props, "hideTopBar", false) ? null : <StorefrontTopBar />}
       <StorefrontMobileNav open={mobileNav} onClose={() => setMobileNav(false)} links={mobileLinks} />
-      <header className="sf-store-header sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur">
+      <header className={`sf-store-header ${propBool(widget.props, "sticky", true) ? "sticky top-0 z-40" : "relative z-40"} border-b border-border bg-card/95 backdrop-blur`}>
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         <MobileNavToggle onOpen={() => setMobileNav(true)} />
         <Link href="/" className="flex items-center gap-2">
@@ -1263,9 +1263,11 @@ function DefaultStorefrontHeader({
           <UserRound className="size-4" />
           {t("account_login")}
         </Link>
-        <Link href="/compare" className="hidden rounded-full bg-muted px-3 py-2 text-xs font-semibold sm:inline-flex">
-          {t("compare_add")}
-        </Link>
+        {propBool(widget.props, "hideCompare", false) ? null : (
+          <Link href="/compare" className="hidden rounded-full bg-muted px-3 py-2 text-xs font-semibold sm:inline-flex">
+            {t("compare_add")}
+          </Link>
+        )}
         <Link href="/cart" className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">
           <ShoppingBag className="size-4" />
           {t("cart")}
@@ -1322,10 +1324,11 @@ function DefaultStorefrontFooter({ widget, siteName }: { widget: WidgetNode; sit
   const bottomMenu = useNavMenuItems({ location: "footer_bottom" })
   const locale = useLocale()
   const about = propStr(widget.props, "about", "")
+  const hideFixed = propBool(widget.props, "hideFixedTexts", false)
   const year = formatDate(new Date(), normalizeUiLocale(locale), { dateStyle: "short" }).split("/")[0] || digits(new Date().getFullYear(), locale)
   return (
     <footer className="mt-8 border-t border-border bg-card">
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 md:grid-cols-3">
+      <div className={`mx-auto grid max-w-6xl gap-6 px-4 py-10 ${hideFixed ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
         <div>
           <h3 className="font-bold">{siteName}</h3>
           <p className="mt-2 text-sm leading-7 text-muted-foreground">{about}</p>
@@ -1333,13 +1336,15 @@ function DefaultStorefrontFooter({ widget, siteName }: { widget: WidgetNode; sit
         <div className="grid gap-2 text-sm">
           <div>{propStr(widget.props, "phone", "")}</div>
           <div>{propStr(widget.props, "email", "")}</div>
-          <p className="text-muted-foreground">{t("footer_hours")}</p>
+          {hideFixed ? null : <p className="text-muted-foreground">{t("footer_hours")}</p>}
         </div>
-        <div className="grid content-start gap-2 text-sm">
-          <div className="rounded-2xl bg-muted px-3 py-2">{t("footer_pay")}</div>
-          <div className="rounded-2xl bg-muted px-3 py-2">{t("footer_ship")}</div>
-          <div className="rounded-2xl bg-muted px-3 py-2">{t("footer_trust")}</div>
-        </div>
+        {hideFixed ? null : (
+          <div className="grid content-start gap-2 text-sm">
+            <div className="rounded-2xl bg-muted px-3 py-2">{t("footer_pay")}</div>
+            <div className="rounded-2xl bg-muted px-3 py-2">{t("footer_ship")}</div>
+            <div className="rounded-2xl bg-muted px-3 py-2">{t("footer_trust")}</div>
+          </div>
+        )}
       </div>
       {menuColumns ? (
         <div className="mx-auto grid max-w-6xl gap-6 border-t border-border px-4 py-8 sm:grid-cols-2 md:grid-cols-4">
