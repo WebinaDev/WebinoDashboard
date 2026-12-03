@@ -289,9 +289,25 @@ export function SiteHeaderWidget({ widget, siteName, logoUrl }: { widget: Widget
       : tone === "transparent"
         ? "bg-transparent"
         : "bg-card"
+  const overlay = propBool(p, "overlay", false)
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    if (!overlay) return
+    const onScroll = () => setScrolled(window.scrollY > 24)
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [overlay])
+  const width = propStr(p, "width", "contained")
+  const widthCls = width === "full" ? "max-w-none" : width === "wide" ? "max-w-[96rem]" : "max-w-6xl"
+  const overlayText = /^#[0-9a-f]{3,8}$/i.test(propStr(p, "overlayText")) ? propStr(p, "overlayText") : "#ffffff"
+  const clear = overlay && !scrolled
+  // Overlay mode: sticky + negative bottom margin so the hero slides under a transparent bar that turns solid on scroll.
+  const stickyCls = overlay ? "sticky top-0 z-40 -mb-[4.25rem] transition-[background-color,backdrop-filter,box-shadow] duration-300" : propBool(p, "sticky", true) ? "sticky top-0 z-40" : ""
+  const surfaceCls = overlay ? (clear ? "bg-transparent" : `${chalk ? "" : "bg-card/85 backdrop-blur-md shadow-sm"}`) : toneCls
   return (
-    <header className={`${toneCls} ${propBool(p, "sticky", true) ? "sticky top-0 z-40" : ""} ${chalk ? "" : "border-b border-border"}`}>
-      <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
+    <header className={`${surfaceCls} ${stickyCls} ${chalk || overlay ? "" : "border-b border-border"}`} style={clear ? { color: overlayText } : undefined} data-overlay={overlay ? (clear ? "clear" : "solid") : undefined}>
+      <div className={`mx-auto flex ${widthCls} items-center gap-4 px-4 ${overlay ? "min-h-[4.25rem]" : "py-3"}`}>
         <Link href="/" className="flex items-center gap-2 font-bold">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {logo ? <Img loading="eager" priority decoding="async" {...optImg(logo, undefined, true)} alt={name} className="h-9 w-auto" /> : chalk ? <span className="wb-chrome-chalk-mark" aria-hidden>{(name || "و").slice(0, 1)}</span> : null}

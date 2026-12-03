@@ -96,6 +96,8 @@ const AudioBlockWidget = dynamic(() => import("./gap-widgets").then((m) => m.Aud
 const BeforeAfterWidget = dynamic(() => import("./gap-widgets").then((m) => m.BeforeAfterWidget))
 const LoginFormWidget = dynamic(() => import("./gap-widgets").then((m) => m.LoginFormWidget))
 const LottieWidget = dynamic(() => import("./gap-widgets").then((m) => m.LottieWidget))
+const MarqueeWidget = dynamic(() => import("./cinematic-widgets").then((m) => m.MarqueeWidget))
+const SizeGuideWidget = dynamic(() => import("./cinematic-widgets").then((m) => m.SizeGuideWidget))
 const OffCanvasWidget = dynamic(() => import("./gap-widgets").then((m) => m.OffCanvasWidget))
 const RegisterFormWidget = dynamic(() => import("./gap-widgets").then((m) => m.RegisterFormWidget))
 const SiteFooterWidget = dynamic(() => import("./gap-widgets").then((m) => m.SiteFooterWidget))
@@ -634,6 +636,10 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
       return <RegisterFormWidget widget={widget} editing={editing} />
     case "off-canvas":
       return <OffCanvasWidget widget={widget} editing={editing} />
+    case "marquee":
+      return <MarqueeWidget widget={widget} />
+    case "size-guide":
+      return <SizeGuideWidget widget={widget} />
     case "site-header":
       return <SiteHeaderWidget widget={widget} siteName={runtime.siteName} logoUrl={runtime.logoUrl} />
     case "site-footer":

@@ -9,6 +9,7 @@ import { ICON_OPTIONS } from "./render/icon-options"
 import { COMMERCE_PLUGIN } from "./registry-commerce"
 import { ACADEMY_WIDGETS } from "./registry-academy"
 import { CAFE_WIDGETS } from "./registry-cafe"
+import { CINEMATIC_WIDGETS } from "./registry-cinematic"
 import { CONTENT_WIDGETS, FORM_WIDGET, GAP_WIDGETS } from "./registry-content"
 import { GLASS_TONE_FIELDS, STORE_TONE_FIELDS } from "./registry-glass"
 import { BUTTON_DOODLE_FIELDS, BUTTON_DOODLE_TONE, IMAGE_BLOB_FIELDS } from "./doodle-registry"
@@ -217,8 +218,11 @@ const CORE_WIDGETS: WidgetDef[] = [
     fields: [
       { kind: "text", key: "mark", label: "نشان" },
       { kind: "repeater", key: "links", label: "منو", fields: [{ key: "label", label: "برچسب", kind: "text" }, { key: "href", label: "نشانی", kind: "url" }] },
+      { kind: "switch", key: "hideTopBar", label: "پنهان کردن نوار بالایی" },
+      { kind: "switch", key: "hideCompare", label: "پنهان کردن پیوند مقایسه" },
+      { kind: "switch", key: "sticky", label: "هدر چسبان (ثابت هنگام اسکرول)" },
     ],
-    create: () => node("store-header", { mark: "", links: "" }),
+    create: () => node("store-header", { mark: "", links: "", hideTopBar: false, hideCompare: false, sticky: true }),
   },
   {
     type: "mega-menu",
@@ -235,8 +239,9 @@ const CORE_WIDGETS: WidgetDef[] = [
       { kind: "text", key: "phone", label: "تلفن" },
       { kind: "text", key: "email", label: "ایمیل" },
       { kind: "textarea", key: "about", label: "درباره" },
+      { kind: "switch", key: "hideFixedTexts", label: "حذف متن‌های ثابت (ساعت پاسخگویی، پرداخت امن، ارسال سراسری، ضمانت اصالت)" },
     ],
-    create: () => node("store-footer", { phone: "", email: "", about: "" }),
+    create: () => node("store-footer", { phone: "", email: "", about: "", hideFixedTexts: false }),
   },
   {
     type: "banner-grid",
@@ -767,6 +772,7 @@ const CORE_WIDGETS: WidgetDef[] = [
   },
   ...CONTENT_WIDGETS,
   ...GAP_WIDGETS,
+  ...CINEMATIC_WIDGETS,
   ...ACADEMY_WIDGETS,
   ...CAFE_WIDGETS,
   ...POETRY_WIDGETS,

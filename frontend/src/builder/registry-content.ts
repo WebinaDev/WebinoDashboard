@@ -98,9 +98,16 @@ const SECTION_PRESETS: Record<string, number[]> = { "12": [12], "6-6": [6, 6], "
 export const GAP_WIDGETS: WidgetDef[] = sharedGapWidgets(ICON_OPTIONS).map((def) => {
   const base = def as unknown as WidgetDef
   if (def.type === "site-header" || def.type === "site-footer") {
+    const headerExtras: WidgetDef["fields"] = def.type === "site-header" && !base.fields.some((f) => f.key === "overlay")
+      ? [
+          { kind: "switch", key: "overlay", label: "روی هیرو (شفاف، با اسکرول پررنگ)" },
+          { kind: "select", key: "width", label: "عرض محتوا", options: [{ value: "contained", label: "جعبه‌ای" }, { value: "wide", label: "عریض" }, { value: "full", label: "تمام‌عرض" }] },
+          { kind: "color", key: "overlayText", label: "رنگ متن روی هیرو" },
+        ]
+      : []
     return {
       ...base,
-      fields: base.fields.map((field) => {
+      fields: [...base.fields, ...headerExtras].map((field) => {
         if (field.kind !== "select" || field.key !== "tone") return field
         if (field.options.some((o) => o.value === "chalk")) return field
         return {
