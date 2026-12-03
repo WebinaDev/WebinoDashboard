@@ -182,8 +182,11 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
     category: "commerce",
     fields: [
       { kind: "text", key: "title", label: "عنوان (اختیاری)" },
-      { kind: "textarea", key: "intro", label: "توضیح بالای بخش (اختیاری)" }, ...STORE_TONE_FIELDS],
-    create: () => node("cart-lines", {}),
+      { kind: "textarea", key: "intro", label: "توضیح بالای بخش (اختیاری)" },
+      { kind: "textarea", key: "lineBadges", label: "نشان‌های زیر هر کالا (هر خط یک نشان؛ خالی = بدون نشان؛ تنظیم‌نشده = پیش‌فرض قدیمی)" },
+      { kind: "textarea", key: "summaryTrust", label: "متن‌های اعتماد زیر جمع سبد (هر خط یکی؛ خالی = بدون متن)" },
+      ...STORE_TONE_FIELDS],
+    create: () => node("cart-lines", { lineBadges: "", summaryTrust: "" }),
   },
   {
     type: "checkout",
@@ -365,8 +368,12 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
     fields: [
       { kind: "text", key: "slug", label: "نامک محصول (خالی = محصول همین صفحه)" },
       { kind: "text", key: "title", label: "عنوان (اختیاری)" },
-      { kind: "textarea", key: "intro", label: "توضیح بالای بخش (اختیاری)" }, ...STORE_TONE_FIELDS],
-    create: () => node("add-to-cart-box", {}),
+      { kind: "textarea", key: "intro", label: "توضیح بالای بخش (اختیاری)" },
+      { kind: "switch", key: "showVariants", label: "نمایش انتخاب سایز / مدل" },
+      { kind: "text", key: "variantTitle", label: "عنوان انتخاب سایز (پیش‌فرض: انتخاب سایز)" },
+      { kind: "text", key: "pickVariantMessage", label: "پیام وقتی سایز انتخاب نشده" },
+      ...STORE_TONE_FIELDS],
+    create: () => node("add-to-cart-box", { showVariants: true }),
   },
   {
     type: "story-strip",

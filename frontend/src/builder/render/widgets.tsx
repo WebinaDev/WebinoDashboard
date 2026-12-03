@@ -317,7 +317,7 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "product-detail":
       return <WidgetIntro widget={widget}><ProductDetail editing={editing} slug={propStr(widget.props, "slug", "") || runtime.productSlug} layout={propStr(widget.props, "layout", "")} /></WidgetIntro>
     case "cart-lines":
-      return <WidgetIntro widget={widget}><CartWidget /></WidgetIntro>
+      return <WidgetIntro widget={widget}><CartWidget lineBadges={typeof widget.props.lineBadges === "string" ? widget.props.lineBadges : undefined} summaryTrust={typeof widget.props.summaryTrust === "string" ? widget.props.summaryTrust : undefined} /></WidgetIntro>
     case "checkout":
     case "checkout-stub": // legacy alias
       return <WidgetIntro widget={widget}><CheckoutWidget /></WidgetIntro>
@@ -333,7 +333,7 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "product-gallery":
       return <WidgetIntro widget={widget}><ProductGalleryWidget productSlug={propStr(widget.props, "slug", "") || runtime.productSlug} editing={editing} /></WidgetIntro>
     case "add-to-cart-box":
-      return <WidgetIntro widget={widget}><AddToCartBoxWidget productSlug={propStr(widget.props, "slug", "") || runtime.productSlug} editing={editing} /></WidgetIntro>
+      return <WidgetIntro widget={widget}><AddToCartBoxWidget productSlug={propStr(widget.props, "slug", "") || runtime.productSlug} editing={editing} widget={widget} /></WidgetIntro>
     case "most-viewed":
       return <MostViewedWidget widget={widget} />
     case "taste-box":
@@ -1340,8 +1340,8 @@ function ProductDetail({ slug, editing, layout }: { slug?: string; editing: bool
   return <StorefrontProduct slug={slug} editing={editing} layout={layout} />
 }
 
-function CartWidget() {
-  return <StorefrontCart />
+function CartWidget({ lineBadges, summaryTrust }: { lineBadges?: string; summaryTrust?: string }) {
+  return <StorefrontCart lineBadges={lineBadges} summaryTrust={summaryTrust} />
 }
 
 function CheckoutWidget() {

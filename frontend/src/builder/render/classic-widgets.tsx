@@ -3,12 +3,14 @@
 import { ClassicAccountHome } from "@/themes/ecommerce-classic/components/ClassicPages"
 import Link from "next/link"
 import { useLocale, useTranslations } from "next-intl"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import { formatNumber, normalizeUiLocale } from "@/lib/locale"
 import { StorefrontMegaMenuPanel, ProductReviewsPanel, ProductQuestionsPanel } from "../storefront/storefront-chrome"
 import { StoreProductCard, StorefrontAccount } from "../storefront/ui"
 import { addShopItem } from "../storefront/actions"
+import { VariantPicker, useVariantSelection } from "../storefront/variant-picker"
+import { mapApiProduct, type ShopProduct } from "../catalog"
 import { CartAddedModal, type CartAddedPayload } from "../storefront/cart-added-modal"
 import { useCatalog } from "../storefront/use-catalog"
 import { BuilderPrice } from "../money"
@@ -252,33 +254,64 @@ export function ProductGalleryWidget({ productSlug, editing = false }: { product
   )
 }
 
-export function AddToCartBoxWidget({ productSlug, editing = false }: { productSlug?: string; editing?: boolean }) {
+export function AddToCartBoxWidget({ productSlug, editing = false, widget }: { productSlug?: string; editing?: boolean; widget?: WidgetNode }) {
   const runtime = useBuilderRuntime()
   const slug = productSlug || runtime.productSlug
   const catalog = useCatalog(24)
   const tCart = useTranslations("cart")
   const t = useTranslations("storefront")
-  const locale = useLocale()
-  const product = catalog.products.find((item) => item.slug === slug) ?? (editing ? catalog.products[0] : undefined)
+  const listed = catalog.products.find((item) => item.slug === slug) ?? (editing ? catalog.products[0] : undefined)
+  // The catalog list carries no variants: load the full item so the size / colour selector has its options.
+  const [remote, setRemote] = useState<ShopProduct | null>(null)
+  useEffect(() => {
+    if (!slug || editing) return
+    let cancel = false
+    const base = process.env.NEXT_PUBLIC_API_URL ?? ""
+    fetch(`${base}/api/v1/public/catalog/items/${encodeURIComponent(slug)}`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { data?: Record<string, unknown> } | null) => {
+        if (!cancel && json?.data && typeof json.data === "object") setRemote(mapApiProduct(json.data, 0))
+      })
+      .catch(() => {})
+    return () => { cancel = true }
+  }, [slug, editing])
+  const product = remote && (!slug || remote.slug === slug) ? remote : listed
+  const variantList = useMemo(() => product?.variants ?? [], [product])
+  const selection = useVariantSelection(variantList)
+  const variant = selection.variant
   const [note, setNote] = useState("")
   const [atcOpen, setAtcOpen] = useState(false)
   const [atcItem, setAtcItem] = useState<CartAddedPayload | null>(null)
   const [atcError, setAtcError] = useState<string | null>(null)
   if (!product) return null
-  const money = <BuilderPrice amount={product.price} original={product.compare} />
+  const p = widget?.props ?? {}
+  const showVariants = propBool(p, "showVariants", true) && variantList.length > 0
+  const price = variant && variant.price > 0 ? variant.price : product.price
+  const compare = variant ? variant.compare : product.compare
+  const money = <BuilderPrice amount={price} original={compare} />
+  const inStock = product.inStock && (variant ? variant.inStock : true)
   return (
     <div className="mx-auto max-w-md px-4 py-4">
       <div className="sf-atc-box sf-card p-5">
         <p className="text-xs font-bold text-primary">{product.brand}</p>
         <h3 className="mt-1 text-lg font-extrabold">{product.name}</h3>
         <p className="mt-3 text-2xl font-bold">{money}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{product.inStock ? t("stock_in") : t("stock_out")}</p>
+        {showVariants ? (
+          <div className="mt-3">
+            <VariantPicker variants={variantList} selection={selection} title={propStr(p, "variantTitle", "انتخاب سایز")} />
+          </div>
+        ) : null}
+        <p className="mt-1 text-xs text-muted-foreground">{inStock ? t("stock_in") : t("stock_out")}</p>
         <button
           type="button"
-          disabled={!product.inStock}
+          disabled={!inStock}
           className="mt-4 w-full rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
-          onClick={() =>
-            void addShopItem(product).then((r) => {
+          onClick={() => {
+            if (variantList.length > 0 && !variant) {
+              setNote(propStr(p, "pickVariantMessage", "لطفاً سایز را انتخاب کنید."))
+              return
+            }
+            void addShopItem(product, 1, variant?.id ?? null).then((r) => {
               if (r === "error") {
                 setNote(t("add_failed"))
                 setAtcError(t("add_failed"))
@@ -289,14 +322,14 @@ export function AddToCartBoxWidget({ productSlug, editing = false }: { productSl
               setNote("")
               setAtcError(null)
               setAtcItem({
-                name: product.name,
-                image: product.image,
+                name: variant ? `${product.name} (${variant.name})` : product.name,
+                image: variant?.image || product.image,
                 priceLabel: money,
                 quantity: 1,
               })
               setAtcOpen(true)
             })
-          }
+          }}
         >
           {tCart("add_to_cart")}
         </button>

@@ -11,7 +11,7 @@ import { ArrowLeft, Minus, Moon, Plus, Search, ShieldCheck, ShoppingBag, Sun, Tr
 import { useLocale, useTranslations } from "next-intl"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
 import { ApiError, api } from "@/lib/api"
 import { formatDate, formatNumber, normalizeUiLocale, toLatinDigits, toLocaleDigits } from "@/lib/locale"
@@ -588,22 +588,54 @@ function CartSummary({
       <Link href="/shop" className="sf-cart-summary__back">
         ادامه خرید
       </Link>
-      <ul className="sf-cart-summary__trust">
-        <li>
-          <ShieldCheck className="size-4" aria-hidden />
-          ضمانت اصالت کالا
-        </li>
-        <li>
-          <Truck className="size-4" aria-hidden />
-          ارسال به سراسر ایران
-        </li>
-      </ul>
+      <CartSummaryTrust />
       {onClear ? (
         <button type="button" className="sf-cart-summary__clear" onClick={onClear}>
           خالی کردن سبد
         </button>
       ) : null}
     </aside>
+  )
+}
+
+/* Cart texts: `lineBadges` (chips under each cart line) and `summaryTrust` (list under the cart summary) come from
+ * the cart-lines widget props, one entry per line. Unset keeps the legacy defaults; an empty string hides them. */
+const CartTextsContext = createContext<{ lineBadges?: string; summaryTrust?: string }>({})
+
+function cartTextLines(value: string | undefined, fallback: string[]): string[] {
+  if (typeof value !== "string") return fallback
+  return value.split("\n").map((line) => line.trim()).filter(Boolean)
+}
+
+function CartLineChips() {
+  const { lineBadges } = useContext(CartTextsContext)
+  const items = cartTextLines(lineBadges, ["اصالت کالا", "ارسال مارس"])
+  if (!items.length) return null
+  return (
+    <ul className="sf-cart-line__chips">
+      {items.map((text, i) => (
+        <li key={i}>
+          {i % 2 === 0 ? <ShieldCheck className="size-3.5" aria-hidden /> : <Truck className="size-3.5" aria-hidden />}
+          {text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function CartSummaryTrust() {
+  const { summaryTrust } = useContext(CartTextsContext)
+  const items = cartTextLines(summaryTrust, ["ضمانت اصالت کالا", "ارسال به سراسر ایران"])
+  if (!items.length) return null
+  return (
+    <ul className="sf-cart-summary__trust">
+      {items.map((text, i) => (
+        <li key={i}>
+          {i % 2 === 0 ? <ShieldCheck className="size-4" aria-hidden /> : <Truck className="size-4" aria-hidden />}
+          {text}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -655,16 +687,7 @@ function DefaultStorefrontCart() {
                       {line.product.name}
                     </Link>
                     {line.variant?.name ? <p className="sf-cart-line__variant">{line.variant.name}</p> : null}
-                    <ul className="sf-cart-line__chips">
-                      <li>
-                        <ShieldCheck className="size-3.5" aria-hidden />
-                        اصالت کالا
-                      </li>
-                      <li>
-                        <Truck className="size-3.5" aria-hidden />
-                        ارسال مارس
-                      </li>
-                    </ul>
+                    <CartLineChips />
                     <div className="sf-cart-line__price">
                       {money(price, regular || null)}
                     </div>
@@ -751,16 +774,7 @@ function DefaultStorefrontCart() {
                     {line.name}
                   </Link>
                   {line.variantName ? <p className="sf-cart-line__variant">{line.variantName}</p> : null}
-                  <ul className="sf-cart-line__chips">
-                    <li>
-                      <ShieldCheck className="size-3.5" aria-hidden />
-                      اصالت کالا
-                    </li>
-                    <li>
-                      <Truck className="size-3.5" aria-hidden />
-                      ارسال مارس
-                    </li>
-                  </ul>
+                  <CartLineChips />
                   <div className="sf-cart-line__price">{money(line.price, line.compare || null)}</div>
                 </div>
                 <div className="sf-cart-line__side">
@@ -1396,9 +1410,14 @@ export function StorefrontProduct({ slug, editing, layout = "" }: { slug?: strin
   return classic ? <ClassicProduct slug={slug} editing={editing} /> : <DefaultStorefrontProduct slug={slug} editing={editing} />
 }
 
-export function StorefrontCart() {
+export function StorefrontCart({ lineBadges, summaryTrust }: { lineBadges?: string; summaryTrust?: string } = {}) {
   const classic = useIsClassicSkin()
-  return classic ? <ClassicCart /> : <DefaultStorefrontCart />
+  if (classic) return <ClassicCart />
+  return (
+    <CartTextsContext.Provider value={{ lineBadges, summaryTrust }}>
+      <DefaultStorefrontCart />
+    </CartTextsContext.Provider>
+  )
 }
 
 export function StorefrontCheckout() {
