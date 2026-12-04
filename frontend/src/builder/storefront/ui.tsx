@@ -24,6 +24,7 @@ import type { WidgetNode } from "../types"
 import { addShopItem, removeServerLine, serverLinePrice, setServerLineQty, syncGuestCart, useGuestCheckoutAllowed, useServerCart } from "./actions"
 import { SteppedCheckoutGate } from "./stepped-checkout"
 import { VariantPicker, useVariantSelection } from "./variant-picker"
+import { StoreLiveSearch, StoreMobileAccessBar, StoreMobileDrawer, parseAccessBar, useSplitLines } from "./vivid-chrome"
 import { useGatewayLabel } from "@/lib/gateway-label"
 import { CartAddedModal, type CartAddedPayload } from "./cart-added-modal"
 import { ProductPriceHistory } from "./storefront-extras"
@@ -80,7 +81,7 @@ function DefaultStoreProductCard({ product }: { product: ShopProduct }) {
       ? Math.round((1 - product.price / product.compare) * 100)
       : 0
   return (
-    <article className="sf-card sf-product-card flex flex-col p-3 transition hover:-translate-y-0.5">
+    <article className="sf-card sf-product-card relative flex flex-col p-3 transition hover:-translate-y-0.5">
       <div className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
         {product.image ? (
           <img src={product.image} {...productCardSrcSet(product)} alt={product.name} className="h-full w-full object-cover" loading="lazy" decoding="async" />
@@ -92,7 +93,7 @@ function DefaultStoreProductCard({ product }: { product: ShopProduct }) {
         <button
           type="button"
           aria-label={t("favorite")}
-          className="absolute end-2 top-2 grid size-8 place-items-center rounded-full bg-card text-foreground"
+          className="absolute end-2 top-2 z-10 grid size-8 place-items-center rounded-full bg-card text-foreground"
           onClick={() => {
             setLiked((value) => !value)
             if (product.id) {
@@ -117,7 +118,8 @@ function DefaultStoreProductCard({ product }: { product: ShopProduct }) {
         ) : null}
       </div>
       <h3 className="mt-3 line-clamp-2 min-h-10 text-sm font-bold">
-        <Link href={`/product/${product.slug}`}>{product.name}</Link>
+        {/* Stretched link: the whole card opens the product; buttons sit above it (z-10). */}
+        <Link href={`/product/${product.slug}`} className="after:absolute after:inset-0 after:z-[1] after:rounded-[inherit] after:content-['']">{product.name}</Link>
       </h3>
       <p className="mt-1 text-xs text-primary">{product.brand}</p>
       <div className="mt-auto flex items-end justify-between gap-2 pt-3">
@@ -127,7 +129,7 @@ function DefaultStoreProductCard({ product }: { product: ShopProduct }) {
         <button
           type="button"
           disabled={!product.inStock}
-          className="sf-add-icon"
+          className="sf-add-icon relative z-10"
           aria-label={tCart("add_to_cart")}
           title={tCart("add_to_cart")}
           onClick={() => {
@@ -529,13 +531,15 @@ function CartQtyStepper({ value, onChange, label }: { value: number; onChange: (
 }
 
 function CartEmptyState() {
+  const { emptyText } = useContext(CartTextsContext)
+  const text = emptyText === undefined ? "سبد خریدت خالیه؛ یه سر به فروشگاه بزن." : emptyText
   return (
     <div className="sf-cart-empty">
       <span className="sf-cart-empty__icon" aria-hidden>
         <ShoppingBag className="size-8" />
       </span>
       <h2>سبد خرید شما خالی است</h2>
-      <p>یک بازی خوب انتخاب کن؛ میز منتظر توست.</p>
+      {text ? <p>{text}</p> : null}
       <Link href="/shop" className="sf-cart-empty__cta">
         رفتن به فروشگاه
       </Link>
@@ -600,7 +604,7 @@ function CartSummary({
 
 /* Cart texts: `lineBadges` (chips under each cart line) and `summaryTrust` (list under the cart summary) come from
  * the cart-lines widget props, one entry per line. Unset keeps the legacy defaults; an empty string hides them. */
-const CartTextsContext = createContext<{ lineBadges?: string; summaryTrust?: string }>({})
+const CartTextsContext = createContext<{ lineBadges?: string; summaryTrust?: string; emptyText?: string }>({})
 
 function cartTextLines(value: string | undefined, fallback: string[]): string[] {
   if (typeof value !== "string") return fallback
@@ -1243,18 +1247,58 @@ function DefaultStorefrontHeader({
   const mainMenu = mainRaw ? filterNavItems(mainRaw, loggedIn) : null
   const megaMenu = megaRaw ? filterNavItems(megaRaw, loggedIn) : null
   const mobileLinks = mobileRaw ? navItemsToLinks(filterNavItems(mobileRaw, loggedIn)) : mainMenu ? navItemsToLinks(mainMenu) : links
+  // Opt-in chrome (all default off): AJAX live search, compact phone header, drawer, glass bottom bar.
+  const liveSearch = propBool(widget.props, "liveSearch", false)
+  const compact = propBool(widget.props, "mobileCompact", false)
+  const drawer = propBool(widget.props, "mobileDrawer", false) || compact
+  const accessBar = propBool(widget.props, "mobileBar", false)
+  const popular = useSplitLines(widget.props.searchPopular)
+  const searchOptions = {
+    placeholder: propStr(widget.props, "searchPlaceholder", "") || t("search_placeholder"),
+    popular,
+    bestTitle: propStr(widget.props, "searchBestTitle", "") || "پرفروش‌ترین‌ها",
+    bannerImage: propStr(widget.props, "searchBannerImage", ""),
+    bannerTitle: propStr(widget.props, "searchBannerTitle", ""),
+    bannerText: propStr(widget.props, "searchBannerText", ""),
+    bannerHref: propStr(widget.props, "searchBannerHref", ""),
+  }
+  const accountHref = loggedIn ? "/account" : `/login?next=${encodeURIComponent("/account")}`
+  const hideOnPhone = compact ? "max-md:hidden!" : ""
 
   return (
     <>
       {propBool(widget.props, "hideTopBar", false) ? null : <StorefrontTopBar />}
-      <StorefrontMobileNav open={mobileNav} onClose={() => setMobileNav(false)} links={mobileLinks} />
-      <header className={`sf-store-header ${propBool(widget.props, "sticky", true) ? "sticky top-0 z-40" : "relative z-40"} border-b border-border bg-card/95 backdrop-blur`}>
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+      {drawer ? (
+        <StoreMobileDrawer
+          open={mobileNav}
+          onClose={() => setMobileNav(false)}
+          links={mobileLinks}
+          categories={catalog.categories}
+          siteName={name}
+          logoUrl={logoUrl}
+          dark={dark}
+          onToggleTheme={() => setMode(dark ? "light" : "dark")}
+          instagram={propStr(widget.props, "instagram", "")}
+          instagramLabel={propStr(widget.props, "instagramLabel", "")}
+          account={{ href: accountHref, label: loggedIn ? "حساب کاربری" : t("account_login") }}
+        />
+      ) : (
+        <StorefrontMobileNav open={mobileNav} onClose={() => setMobileNav(false)} links={mobileLinks} />
+      )}
+      {accessBar ? <StoreMobileAccessBar items={parseAccessBar(widget.props.mobileBarItems)} cartCount={shown} onMenu={() => setMobileNav(true)} accountHref={accountHref} /> : null}
+      <header className={`sf-store-header ${compact ? "wsx-compact" : ""} ${propBool(widget.props, "sticky", true) ? "sticky top-0 z-40" : "relative z-40"} border-b border-border bg-card/95 backdrop-blur`}>
+      <div className={`mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 ${compact ? "relative" : ""}`}>
         <MobileNavToggle onOpen={() => setMobileNav(true)} />
-        <Link href="/" className="flex items-center gap-2">
+        <Link href="/" className={`flex items-center gap-2 ${compact ? "max-md:absolute max-md:start-1/2 max-md:-translate-x-1/2 max-md:rtl:translate-x-1/2" : ""}`}>
           {logoUrl ? <img src={logoUrl} alt={name} className="h-11 w-auto" /> : <span className="grid size-11 place-items-center rounded-2xl bg-primary text-lg font-bold text-primary-foreground">{name.slice(0, 1)}</span>}
           <span className="hidden text-lg font-bold sm:inline">{name}</span>
         </Link>
+        {liveSearch ? (
+          <>
+            <div className={`min-w-0 flex-1 ${compact ? "max-md:hidden" : ""}`}><StoreLiveSearch options={searchOptions} /></div>
+            {compact ? <div className="ms-auto md:hidden"><StoreLiveSearch options={searchOptions} variant="icon" /></div> : null}
+          </>
+        ) : (
         <form
           className="sf-muted sf-search flex h-11 flex-1 items-center gap-2 rounded-full px-4"
           onSubmit={(event) => {
@@ -1265,30 +1309,31 @@ function DefaultStorefrontHeader({
           <Search className="size-4 text-muted-foreground" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("search_placeholder")} className="w-full bg-transparent text-sm outline-none" />
         </form>
+        )}
         <button
           type="button"
-          className="grid size-10 place-items-center rounded-full bg-muted"
+          className={`grid size-10 place-items-center rounded-full bg-muted ${hideOnPhone}`}
           aria-label={dark ? t("theme_to_light") : t("theme_to_dark")}
           onClick={() => setMode(dark ? "light" : "dark")}
         >
           {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </button>
-        <Link href="/account" className="hidden items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm font-semibold sm:inline-flex">
+        <Link href={drawer || accessBar ? accountHref : "/account"} className={`hidden items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm font-semibold sm:inline-flex ${hideOnPhone}`}>
           <UserRound className="size-4" />
-          {t("account_login")}
+          {loggedIn && (drawer || accessBar) ? "حساب کاربری" : t("account_login")}
         </Link>
         {propBool(widget.props, "hideCompare", false) ? null : (
           <Link href="/compare" className="hidden rounded-full bg-muted px-3 py-2 text-xs font-semibold sm:inline-flex">
             {t("compare_add")}
           </Link>
         )}
-        <Link href="/cart" className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">
+        <Link href="/cart" className={`inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground ${hideOnPhone}`}>
           <ShoppingBag className="size-4" />
           {t("cart")}
           <span className="grid size-5 place-items-center rounded-full bg-card text-[11px] text-foreground">{digits(shown, locale)}</span>
         </Link>
       </div>
-      <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 pb-3">
+      <div className={`mx-auto flex max-w-6xl items-center gap-2 px-4 pb-3 ${hideOnPhone}`}>
         <button type="button" className="inline-flex items-center gap-2 rounded-full px-2 py-1 text-sm font-bold" onClick={() => setOpen((value) => !value)}>
           {t("categories")}
         </button>
@@ -1404,17 +1449,17 @@ export function StoreFilters({ editing }: { editing: boolean }) {
 }
 
 /** `layout`: "" = follow the theme · "classic" = full PDP (gallery+zoom, price chart, variants, tabs) on any theme · "simple" = shared default. */
-export function StorefrontProduct({ slug, editing, layout = "" }: { slug?: string; editing: boolean; layout?: string }) {
+export function StorefrontProduct({ slug, editing, layout = "", options }: { slug?: string; editing: boolean; layout?: string; options?: Record<string, unknown> }) {
   const themeClassic = useIsClassicSkin()
   const classic = layout === "classic" ? true : layout === "simple" ? false : themeClassic
-  return classic ? <ClassicProduct slug={slug} editing={editing} /> : <DefaultStorefrontProduct slug={slug} editing={editing} />
+  return classic ? <ClassicProduct slug={slug} editing={editing} options={options} /> : <DefaultStorefrontProduct slug={slug} editing={editing} />
 }
 
-export function StorefrontCart({ lineBadges, summaryTrust }: { lineBadges?: string; summaryTrust?: string } = {}) {
+export function StorefrontCart({ lineBadges, summaryTrust, emptyText }: { lineBadges?: string; summaryTrust?: string; emptyText?: string } = {}) {
   const classic = useIsClassicSkin()
   if (classic) return <ClassicCart />
   return (
-    <CartTextsContext.Provider value={{ lineBadges, summaryTrust }}>
+    <CartTextsContext.Provider value={{ lineBadges, summaryTrust, emptyText }}>
       <DefaultStorefrontCart />
     </CartTextsContext.Provider>
   )

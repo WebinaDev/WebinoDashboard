@@ -530,6 +530,12 @@ body:has(.sf-classic) {
     backdrop-filter: blur(12px);
   }
 
+  /* Keep the cart summary readable: the fixed bar must not cover the end of the page. */
+  .sf-cart-layout:has(~ .sf-cart-mobilebar),
+  .sf-main:has(.sf-cart-mobilebar) .wb-section-stack {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
   .sf-cart-mobilebar div {
     display: grid;
     gap: 0.1rem;
