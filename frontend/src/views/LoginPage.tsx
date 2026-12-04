@@ -55,9 +55,11 @@ export default function LoginPage() {
 
   // Minimal storefront sign-in: vivid skin, or any store that sets general.login_style = "minimal".
   const loginStyle = (tenant?.branding?.appearance?.general as { login_style?: string } | undefined)?.login_style
-  const minimal = isStorefrontNext(next) && !classic && (tenant?.active_theme_slug === "ecommerce-vivid" || loginStyle === "minimal")
+  // Plain /login on a store domain is the customer login; staff arrive with next=/dashboard.
+  const storeLogin = !next || isStorefrontNext(next)
+  const minimal = storeLogin && !classic && (tenant?.active_theme_slug === "ecommerce-vivid" || loginStyle === "minimal")
   // Storefront visitors: wait for the store look instead of flashing the dashboard form.
-  if (!loaded && isStorefrontNext(next)) return <div className="min-h-svh bg-background" />
+  if (!loaded && storeLogin) return <div className="min-h-svh bg-background" />
   if (minimal) {
     return (
       <StoreMinimalLogin

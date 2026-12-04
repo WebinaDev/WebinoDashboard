@@ -100,6 +100,13 @@ export default async function RootLayout({
             <link rel="dns-prefetch" href={apiOrigin} />
           </>
         ) : null}
+        {/* A page cached by a CDN before a deploy can reference chunks that no longer exist:
+            reload once with a cache-busting query instead of showing the client error boundary. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){function h(m){if(!/ChunkLoadError|Loading chunk|Failed to load chunk|Loading CSS chunk/i.test(m||""))return;try{var k="wb_chunk_reload",t=+sessionStorage.getItem(k)||0;if(Date.now()-t<60000)return;sessionStorage.setItem(k,String(Date.now()));var u=new URL(location.href);u.searchParams.set("_v",String(Date.now()));location.replace(u.toString())}catch(e){}}addEventListener("error",function(e){h((e&&e.message)||(e&&e.error&&e.error.name))},true);addEventListener("unhandledrejection",function(e){var r=e&&e.reason;h(r&&((r.name||"")+" "+(r.message||"")))})})()`,
+          }}
+        />
       </head>
       <body className="min-h-svh font-sans antialiased">
         <NextIntlClientProvider
