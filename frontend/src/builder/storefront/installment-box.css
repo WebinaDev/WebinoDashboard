@@ -1,0 +1,35 @@
+.wib {
+  --wib-accent: var(--sfc-pink, var(--color-primary, #e85a71));
+  position: relative; display: grid; gap: 10px; margin-block: 12px; padding: 16px 14px 14px;
+  border: 1.5px solid color-mix(in srgb, var(--wib-accent) 55%, transparent); border-radius: 18px;
+  background: color-mix(in srgb, var(--wib-accent) 5%, var(--color-card, #fff));
+  box-shadow: 0 10px 26px -18px color-mix(in srgb, var(--wib-accent) 70%, transparent);
+}
+.wib__pill {
+  position: absolute; top: -11px; inset-inline-start: 14px; padding: 2px 12px; border-radius: 999px;
+  font-size: .75rem; font-weight: 800; color: #fff; background: var(--wib-accent);
+}
+.wib__headline { margin: 4px 0 0; font-size: 1rem; font-weight: 900; line-height: 1.7; color: var(--color-foreground, #1a1214); }
+.wib__each { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: .9rem; color: var(--wib-accent); font-weight: 700; }
+.wib__each strong { font-size: 1.05rem; font-weight: 900; }
+.wib__each small { color: var(--color-muted-foreground, #7a6d70); font-weight: 600; }
+.wib__timeline { position: relative; display: grid; grid-template-columns: repeat(var(--wib-count, 4), minmax(0, 1fr)); margin: 6px 0 0; padding: 0; list-style: none; }
+.wib__timeline::before {
+  content: ""; position: absolute; top: 9px; inset-inline: calc(50% / var(--wib-count, 4)); height: 2px;
+  background: color-mix(in srgb, var(--wib-accent) 35%, transparent);
+}
+.wib__timeline li { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.wib__dot { width: 20px; height: 20px; border-radius: 999px; background: color-mix(in srgb, var(--wib-accent) 25%, var(--color-card, #fff)); box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--wib-accent) 45%, transparent); }
+.wib__timeline li.is-today .wib__dot { background: var(--color-card, #fff); box-shadow: inset 0 0 0 5px var(--wib-accent); }
+.wib__date { font-size: .75rem; line-height: 1.4; color: var(--color-muted-foreground, #7a6d70); }
+.wib__timeline li.is-today .wib__date { color: var(--color-foreground, #1a1214); font-weight: 800; }
+.wib__logos { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
+.wib__logo { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: #fff; border: 1px solid rgba(0,0,0,.08); }
+.wib__logo img { max-width: 36px; max-height: 36px; object-fit: contain; }
+.wib__btn {
+  width: 100%; min-height: 46px; border-radius: 14px; font-size: .95rem; font-weight: 900; color: #fff; background: var(--wib-accent);
+  transition: filter .2s, transform .2s;
+}
+.wib__btn:hover { filter: brightness(1.05); transform: translateY(-1px); }
+.wib__btn:disabled { opacity: .5; transform: none; }
+.wib__note { margin: 0; font-size: .75rem; line-height: 1.7; color: var(--color-muted-foreground, #7a6d70); text-align: center; }

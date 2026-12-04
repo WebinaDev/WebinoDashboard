@@ -70,6 +70,7 @@ const HotspotWidget = dynamic(() => import("./pro-widgets").then((m) => m.Hotspo
 const ImageBoxWidget = dynamic(() => import("./pro-widgets").then((m) => m.ImageBoxWidget))
 const LinkedProductsWidget = dynamic(() => import("./pro-widgets").then((m) => m.LinkedProductsWidget))
 const LoopGridWidget = dynamic(() => import("./pro-widgets").then((m) => m.LoopGridWidget))
+import { BlogCarouselWidget } from "./blog-carousel"
 const MenuCartWidget = dynamic(() => import("./pro-widgets").then((m) => m.MenuCartWidget))
 const NavDropdownWidget = dynamic(() => import("./pro-widgets").then((m) => m.NavDropdownWidget))
 const PurchaseSummaryWidget = dynamic(() => import("./pro-widgets").then((m) => m.PurchaseSummaryWidget))
@@ -315,9 +316,9 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "filter-panel":
       return <WidgetIntro widget={widget}><FilterWidget editing={editing} /></WidgetIntro>
     case "product-detail":
-      return <WidgetIntro widget={widget}><ProductDetail editing={editing} slug={propStr(widget.props, "slug", "") || runtime.productSlug} layout={propStr(widget.props, "layout", "")} /></WidgetIntro>
+      return <WidgetIntro widget={widget}><ProductDetail editing={editing} slug={propStr(widget.props, "slug", "") || runtime.productSlug} layout={propStr(widget.props, "layout", "")} options={widget.props} /></WidgetIntro>
     case "cart-lines":
-      return <WidgetIntro widget={widget}><CartWidget lineBadges={typeof widget.props.lineBadges === "string" ? widget.props.lineBadges : undefined} summaryTrust={typeof widget.props.summaryTrust === "string" ? widget.props.summaryTrust : undefined} /></WidgetIntro>
+      return <WidgetIntro widget={widget}><CartWidget lineBadges={typeof widget.props.lineBadges === "string" ? widget.props.lineBadges : undefined} summaryTrust={typeof widget.props.summaryTrust === "string" ? widget.props.summaryTrust : undefined} emptyText={typeof widget.props.emptyText === "string" ? widget.props.emptyText : undefined} /></WidgetIntro>
     case "checkout":
     case "checkout-stub": // legacy alias
       return <WidgetIntro widget={widget}><CheckoutWidget /></WidgetIntro>
@@ -328,6 +329,8 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
       return <AmazingOffersBlockWidget widget={widget} />
     case "amazing-header":
       return <AmazingHeaderWidget widget={widget} />
+    case "blog-carousel":
+      return <BlogCarouselWidget widget={widget} />
     case "blog-slider":
       return <BlogSliderWidget widget={widget} />
     case "product-gallery":
@@ -1336,12 +1339,12 @@ function FilterWidget({ editing }: { editing: boolean }) {
   return <StoreFilters editing={editing} />
 }
 
-function ProductDetail({ slug, editing, layout }: { slug?: string; editing: boolean; layout?: string }) {
-  return <StorefrontProduct slug={slug} editing={editing} layout={layout} />
+function ProductDetail({ slug, editing, layout, options }: { slug?: string; editing: boolean; layout?: string; options?: Record<string, unknown> }) {
+  return <StorefrontProduct slug={slug} editing={editing} layout={layout} options={options} />
 }
 
-function CartWidget({ lineBadges, summaryTrust }: { lineBadges?: string; summaryTrust?: string }) {
-  return <StorefrontCart lineBadges={lineBadges} summaryTrust={summaryTrust} />
+function CartWidget({ lineBadges, summaryTrust, emptyText }: { lineBadges?: string; summaryTrust?: string; emptyText?: string }) {
+  return <StorefrontCart lineBadges={lineBadges} summaryTrust={summaryTrust} emptyText={emptyText} />
 }
 
 function CheckoutWidget() {

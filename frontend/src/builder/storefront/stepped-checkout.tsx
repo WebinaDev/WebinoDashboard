@@ -316,9 +316,19 @@ export function SteppedCheckout({ skin = "default", config, auth }: { skin?: Ste
     void call<{ cities?: string[]; districts?: Record<string, string[]>; professional_packaging?: typeof pack }>(path).then((res) => {
       if (!res.ok || !res.data) return
       const d = res.data as { cities?: string[]; districts?: Record<string, string[]>; professional_packaging?: typeof pack }
-      setCities(d.cities ?? [])
       setDistricts(d.districts ?? {})
       setPack(d.professional_packaging ?? null)
+      const own = Array.isArray(d.cities) ? d.cities.filter((c) => typeof c === "string" && c) : []
+      if (own.length) {
+        setCities(own)
+        return
+      }
+      // Shipping zones without a city list: fall back to the full Iran city list of the province.
+      const geoCode = stateCode.replace(/^IR:/i, "")
+      void call<{ cities?: Array<{ name: string }> }>(`/api/v1/public/geo/cities?state=${encodeURIComponent(geoCode)}`).then((geo) => {
+        const list = geo.ok ? ((geo.data as { cities?: Array<{ name: string }> })?.cities ?? []).map((c) => c.name).filter(Boolean) : []
+        setCities(list)
+      })
     })
   }, [stateCode, isGuest])
 
@@ -559,11 +569,13 @@ export function SteppedCheckout({ skin = "default", config, auth }: { skin?: Ste
           {states.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
         </select>
       )
-    } else if (f.key === "shipping_city" && cities.length) {
+    } else if (f.key === "shipping_city" && (cities.length || states.length)) {
+      // Always a picker once provinces are known: cities follow the chosen province.
+      const options = v && !cities.includes(v) ? [v, ...cities] : cities
       control = (
-        <select {...common} className="wsc-input" value={v} onChange={(e) => set(f.key, e.target.value)}>
-          <option value="">انتخاب شهر</option>
-          {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+        <select {...common} className="wsc-input" value={v} disabled={!stateCode} onChange={(e) => set(f.key, e.target.value)}>
+          <option value="">{stateCode ? (cities.length ? "انتخاب شهر" : "در حال دریافت شهرها...") : "اول استان را انتخاب کن"}</option>
+          {options.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       )
     } else if (f.type === "textarea") {

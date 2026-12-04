@@ -3,6 +3,7 @@
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from "react"
 import { buildCatalogQuery, catalogApiSort } from "./catalog-query"
 import { useArchiveParams } from "./archive-scope"
+import { useBuilderRuntime } from "../render/runtime"
 
 import {
   buildCategoryTree,
@@ -83,7 +84,7 @@ function seededState(seed: CatalogSeed, query: string, page: number): CatalogSta
   return { products: payload.items, categories: payload.categories, brands: payload.brands, facets: payload.facets ?? null, archive: payload.archive ?? null, live: true, total: payload.total, page }
 }
 
-type CatalogPayload = {
+export type CatalogPayload = {
   items: ShopProduct[]
   categories: ShopCategory[]
   brands: ShopBrand[]
@@ -194,7 +195,9 @@ export function useCatalog(limit: number): CatalogState {
 
   const seed = useContext(CatalogSeedContext)
   const query = buildCatalogQuery(params, limit)
-  const [state, setState] = useState<CatalogState>(() => seededState(seed, query, page) ?? EMPTY_CATALOG)
+  const pre = (useBuilderRuntime() as { prefetch?: Record<string, unknown> }).prefetch
+  const runtimeSeed: CatalogSeed = pre && pre[`catalog::${query}`] ? { query, json: pre[`catalog::${query}`] } : null
+  const [state, setState] = useState<CatalogState>(() => seededState(seed, query, page) ?? seededState(runtimeSeed, query, page) ?? EMPTY_CATALOG)
 
   useEffect(() => {
     let cancel = false
@@ -230,30 +233,48 @@ export type ProductQuery = {
   inStock?: boolean
 }
 
+/** Query string of a builder product query; server-prefetch.ts seeds `catalog::<this>` for SSR. */
+export function productQueryString(query: ProductQuery): string {
+  const { sort = "newest", limit, category = "", brand = "", onSale = false, inStock = false } = query
+  const params = new URLSearchParams({
+    per_page: String(Math.max(1, Math.min(48, limit))),
+    page: "1",
+    sort: apiSort(sort),
+  })
+  if (category) params.set("category", category)
+  if (brand) params.set("brand", brand)
+  if (onSale) params.set("on_sale", "1")
+  if (inStock) params.set("in_stock", "1")
+  return params.toString()
+}
+
+/** SSR seed (runtime.prefetch from server-prefetch.ts) mapped to products; null when not prefetched. */
+export function usePrefetchedCatalog(query: string): CatalogPayload | null {
+  const pre = (useBuilderRuntime() as { prefetch?: Record<string, unknown> }).prefetch
+  const raw = pre ? pre[`catalog::${query}`] : undefined
+  return raw ? mapCatalogJson(raw as Parameters<typeof mapCatalogJson>[0]) : null
+}
+
 /** Explicit product query for builder widgets (ignores the page URL filters). */
 export function useProductQuery(query: ProductQuery): { products: ShopProduct[]; loading: boolean } {
   const { sort = "newest", limit, category = "", brand = "", onSale = false, inStock = false } = query
-  const [state, setState] = useState<{ products: ShopProduct[]; loading: boolean }>({ products: [], loading: true })
+  const qs = productQueryString(query)
+  const seeded = usePrefetchedCatalog(qs)
+  const [state, setState] = useState<{ products: ShopProduct[]; loading: boolean }>(() =>
+    seeded ? { products: seeded.items.slice(0, limit), loading: false } : { products: [], loading: true },
+  )
 
   useEffect(() => {
     let cancel = false
-    const params = new URLSearchParams({
-      per_page: String(Math.max(1, Math.min(48, limit))),
-      page: "1",
-      sort: apiSort(sort),
-    })
-    if (category) params.set("category", category)
-    if (brand) params.set("brand", brand)
-    if (onSale) params.set("on_sale", "1")
-    if (inStock) params.set("in_stock", "1")
-    void fetchCatalogPayload(params.toString()).then((payload) => {
+    void fetchCatalogPayload(qs).then((payload) => {
       if (cancel) return
       setState({ products: payload ? payload.items.slice(0, limit) : [], loading: false })
     })
     return () => {
       cancel = true
     }
-  }, [brand, category, inStock, limit, onSale, sort])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qs, limit])
 
   return state
 }

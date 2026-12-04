@@ -349,6 +349,7 @@ export const WIDGET_CATALOG: Record<string, CatalogEntry> = {
   "blog-posts": { category: "blog", icon: "Newspaper" },
   "blog-teasers": { category: "blog", icon: "BookOpen" },
   "blog-slider": { category: "blog", icon: "BookImage" },
+  "blog-carousel": { category: "blog", icon: "BookImage" },
   "blog-toc": { category: "blog", icon: "BookA" },
   "post-title": { category: "blog", icon: "Heading3" },
   "post-cover": { category: "blog", icon: "ImageUp" },

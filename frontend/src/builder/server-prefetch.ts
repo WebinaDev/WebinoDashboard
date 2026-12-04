@@ -4,6 +4,18 @@ import { poemCarouselQuery } from "./poem-carousel"
 import { parseRows, propBool, propNum, propStr } from "./props"
 import { CAFE_CATEGORIES_KEY, CAFE_VENUE_KEY, cafeMenuCount, cafeMenuKey } from "./cafe-keys"
 import type { BuilderDocument, SectionNode, WidgetNode } from "./types"
+import { buildCatalogQuery, catalogApiSort } from "./storefront/catalog-query"
+import { splitRows } from "./render/split-rows"
+
+/** Same string as useProductQuery/productQueryString (kept here so the server module stays client-free). */
+function productQs(sort: string, limit: number, category = "", brand = "", onSale = false, inStock = false): string {
+  const params = new URLSearchParams({ per_page: String(Math.max(1, Math.min(48, limit))), page: "1", sort: catalogApiSort(sort) })
+  if (category) params.set("category", category)
+  if (brand) params.set("brand", brand)
+  if (onSale) params.set("on_sale", "1")
+  if (inStock) params.set("in_stock", "1")
+  return params.toString()
+}
 
 /**
  * SSR data for data-driven widgets. Keys match the client hooks exactly
@@ -47,6 +59,29 @@ function planKeys(w: WidgetNode, keys: Set<string>, query?: Record<string, strin
       poetry(`poems?${new URLSearchParams({ page: "1", per_page: String(n) })}`)
       return
     }
+    // Storefront product rows/grids and blog carousels ship their first items in the HTML (SEO).
+    case "product-grid": {
+      const limit = propNum(p, "limit", 8)
+      if (propStr(p, "source", "all") === "featured") {
+        keys.add(`catalog::${productQs("best_selling", limit)}`)
+        return
+      }
+      if (propStr(p, "source", "all") === "related") return
+      keys.add(`catalog::${buildCatalogQuery(new URLSearchParams(query ?? {}), limit)}`)
+      return
+    }
+    case "product-carousel": {
+      const limit = Math.max(1, Math.min(24, propNum(p, "limit", 10)))
+      const tabs = splitRows(propStr(p, "tabs", "")).filter(([label]) => label)
+      const category = tabs.length ? tabs[0][1] ?? "" : propStr(p, "category", "")
+      const excl = propStr(p, "excludeSlug", "") ? 1 : 0
+      keys.add(`catalog::${productQs(propStr(p, "sort", "newest"), limit + excl, category, propStr(p, "brand", ""), propBool(p, "onSale"), propBool(p, "inStock"))}`)
+      return
+    }
+    case "blog-slider":
+    case "blog-carousel":
+      keys.add("/v1/public/blog")
+      return
     case "shop-showcase": {
       if (propStr(p, "source", "catalog") === "manual" || parseRows(p.items, ["title"]).some((r) => r.title)) return
       const count = Math.min(24, Math.max(1, propNum(p, "count", 6)))
@@ -124,7 +159,7 @@ export async function prefetchForDocuments(docs: (BuilderDocument | null | undef
       if (res) out[key] = res
       return
     }
-    const res = await apiServer<{ data?: unknown; meta?: unknown }>(`/api${key}`, { revalidate: 60, tags: [key.startsWith("/v1/public/cafe") ? "cafe" : "poetry"] })
+    const res = await apiServer<{ data?: unknown; meta?: unknown }>(`/api${key}`, { revalidate: 60, tags: [key.startsWith("/v1/public/cafe") ? "cafe" : key.startsWith("/v1/public/blog") ? "blog" : "poetry"] })
     if (res && "data" in res) {
       out[key] = res.data ?? null
       if (res.meta) out[`${key}::meta`] = res.meta

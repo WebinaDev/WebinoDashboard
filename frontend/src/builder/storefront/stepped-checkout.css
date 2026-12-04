@@ -113,3 +113,11 @@
 .sfc-cart-line__variant { display: block; font-size: 0.8rem; color: var(--sfc-muted, #62708a); }
 .sfc-cart-line__prices { display: inline-flex; gap: 0.4rem; align-items: baseline; flex-wrap: wrap; }
 .sfc-cart-line__prices .sfc-price__old { font-size: 0.8rem; opacity: 0.6; }
+/* Variant photo swatches (colour axes with product images). */
+.wb-variant__list--photos { display: flex; flex-wrap: wrap; gap: 10px; }
+.wb-variant__photo { display: grid; justify-items: center; gap: 4px; width: 68px; padding: 4px; border-radius: 16px; border: 2px solid transparent; background: transparent; font-size: .75rem; font-weight: 700; line-height: 1.4; text-align: center; transition: border-color .2s, transform .2s; }
+.wb-variant__photo img { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; background: var(--color-muted, #f3f3f3); }
+.wb-variant__photo:hover { transform: translateY(-2px); }
+.wb-variant__photo.is-active { border-color: var(--color-primary, #e85a71); }
+.wb-variant__photo.is-unavailable { opacity: .45; }
+.wb-variant__photo span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

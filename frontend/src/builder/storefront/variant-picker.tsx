@@ -124,18 +124,32 @@ function Swatch({ swatch }: { swatch: NonNullable<ShopVariant["swatch"]> }) {
  * model list when the variants carry no attribute values. `listClass` / `titleClass` let each
  * theme keep its own look (classic: sfc-pdp__variant-list / sfc-divider-title).
  */
+const COLOR_AXIS = /رنگ|color|colour|farbe/i
+
+/** First variant image for an axis value (gallery swatch for colour-like axes). */
+function imageFor(variants: ShopVariant[], key: string, value: string): string | null {
+  const hit = variants.find((v) => optionOf(v, key) === value && (v.image || v.swatch?.image))
+  return hit ? (hit.swatch?.image || hit.image || null) : null
+}
+
 export function VariantPicker({
   variants,
   selection,
   title,
   listClass = "wb-variant__list",
   titleClass = "wb-variant__title",
+  preferTitle = false,
+  imageSwatches = false,
 }: {
   variants: ShopVariant[]
   selection: ReturnType<typeof useVariantSelection>
   title: string
   listClass?: string
   titleClass?: string
+  /** Single-attribute products: show `title` (e.g. «انتخاب سایز») instead of the raw attribute name. */
+  preferTitle?: boolean
+  /** Colour-like axes show the variant's product photo as the swatch (selecting it switches the gallery). */
+  imageSwatches?: boolean
 }) {
   if (!variants.length) return null
   const { axes, picked, available, reachable, choose, flatId, setFlatId } = selection
@@ -165,17 +179,43 @@ export function VariantPicker({
   }
   return (
     <div className="wb-variant">
-      {axes.map((axis) => (
+      {axes.map((axis) => {
+        const heading = preferTitle && axes.length === 1 && title ? title : axis.label
+        const pickedValue = picked[axis.key]
+        // «سایز: سایز ۱» → «انتخاب سایز · سایز ۱»: no colon when the value already names the attribute.
+        const sep = pickedValue && (pickedValue.startsWith(axis.label) || heading !== axis.label) ? " · " : ": "
+        const photo = imageSwatches && COLOR_AXIS.test(`${axis.key} ${axis.label}`)
+        return (
         <div key={axis.key} className="wb-variant__axis">
           <span className={titleClass}>
-            {axis.label}
-            {picked[axis.key] ? <b className="wb-variant__picked">: {picked[axis.key]}</b> : null}
+            {heading}
+            {pickedValue ? <b className="wb-variant__picked">{sep}{pickedValue}</b> : null}
           </span>
-          <div className={listClass} role="radiogroup" aria-label={axis.label}>
+          <div className={`${listClass} ${photo ? "wb-variant__list--photos" : ""}`} role="radiogroup" aria-label={heading}>
             {axis.values.map((row) => {
               const on = picked[axis.key] === row.value
               const ok = available(axis.key, row.value)
               const can = ok || reachable(axis.key, row.value)
+              const img = photo ? imageFor(variants, axis.key, row.value) : null
+              if (img) {
+                return (
+                  <button
+                    key={row.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={row.value}
+                    disabled={!can}
+                    onClick={() => choose(axis.key, row.value)}
+                    className={["wb-variant__photo", on ? "is-active" : "", !ok ? "is-unavailable" : ""].filter(Boolean).join(" ")}
+                    title={can ? row.value : `${row.value} (ناموجود)`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={img} alt="" loading="lazy" />
+                    <span>{row.value}</span>
+                  </button>
+                )
+              }
               return (
                 <button
                   key={row.value}
@@ -194,7 +234,8 @@ export function VariantPicker({
             })}
           </div>
         </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

@@ -18,6 +18,7 @@ import { LowerPriceReportForm, PriceDropAlertForm, ProductReviewsPanel, StockAle
 import { ProductPriceHistory } from "@/builder/storefront/storefront-extras"
 import { useCatalog } from "@/builder/storefront/use-catalog"
 import { VariantPicker, useVariantSelection } from "@/builder/storefront/variant-picker"
+import { InstallmentBox, installmentOptions } from "@/builder/storefront/installment-box"
 import { useProductSeed } from "@/builder/storefront/product-seed"
 import { sanitizeBuilderHtml } from "@/builder/render/sanitize-html"
 
@@ -146,7 +147,11 @@ function Stepper({ qty, max, onChange }: { qty: number; max: number; onChange: (
   )
 }
 
-export function ClassicProduct({ slug, editing }: { slug?: string; editing: boolean }) {
+/** `options`: product-detail widget props (variantTitle, imageSwatches, installment box). */
+export function ClassicProduct({ slug, editing, options }: { slug?: string; editing: boolean; options?: Record<string, unknown> }) {
+  const variantTitle = typeof options?.variantTitle === "string" ? options.variantTitle.trim() : ""
+  const imageSwatches = options?.imageSwatches === true
+  const installmentBox = installmentOptions(options)
   const tx = useClassicText()
   const digits = useDigits()
   const moneyText = useMoneyText()
@@ -457,7 +462,9 @@ export function ClassicProduct({ slug, editing }: { slug?: string; editing: bool
                   <VariantPicker
                     variants={product.variants}
                     selection={selection}
-                    title={tx("product.select_model")}
+                    title={variantTitle || tx("product.select_model")}
+                    preferTitle={Boolean(variantTitle)}
+                    imageSwatches={imageSwatches}
                     listClass="sfc-pdp__variant-list"
                     titleClass="sfc-divider-title"
                   />
@@ -621,7 +628,26 @@ export function ClassicProduct({ slug, editing }: { slug?: string; editing: bool
                 ))}
               </div>
             ) : null}
-            <InstallmentBadges productId={product.id} amountMinor={price} />
+            {installmentBox ? (
+              <InstallmentBox
+                options={installmentBox}
+                amount={price * qty}
+                disabled={editing || blocked}
+                onAdd={() => {
+                  if (editing || blocked || !product) return
+                  if (product.variants.length > 0 && !variant) {
+                    add()
+                    return
+                  }
+                  void addShopItem(product, qty, variant?.id ?? null).then((result) => {
+                    if (result !== "error") router.push("/cart?mode=installment")
+                    else add()
+                  })
+                }}
+              />
+            ) : (
+              <InstallmentBadges productId={product.id} amountMinor={price} />
+            )}
             <Stepper qty={qty} max={maxQty} onChange={setQty} />
             <button type="button" className="sfc-btn sfc-btn--block sfc-btn--lg" disabled={editing || blocked} onClick={add}>
               {blocked ? tx("product.out_of_stock") : tx("product.add_to_cart")}

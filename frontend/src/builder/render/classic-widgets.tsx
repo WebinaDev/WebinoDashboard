@@ -17,6 +17,7 @@ import { BuilderPrice } from "../money"
 import { linkAttrs, propBool, propNum, propStr } from "../props"
 import type { WidgetNode } from "../types"
 import { useBuilderRuntime, useIsClassicSkin } from "./runtime"
+import { useBlogPosts } from "./blog-carousel"
 import { ClassicBreadcrumbBar } from "@/themes/ecommerce-classic/components/ClassicArchive"
 import { ClassicAmazingBand, ClassicBlogBlock, ClassicProductRow } from "@/themes/ecommerce-classic/components/ClassicHome"
 import { Img } from "./img"
@@ -183,17 +184,8 @@ export function BlogSliderWidget({ widget }: { widget: WidgetNode }) {
 
 function DefaultBlogSlider({ widget }: { widget: WidgetNode }) {
   const title = propStr(widget.props, "title", "از مجله ویبینو")
-  const [posts, setPosts] = useState<Array<{ slug: string; title: string; excerpt?: string; cover_url?: string }>>([])
-  useEffect(() => {
-    const base = process.env.NEXT_PUBLIC_API_URL ?? ""
-    fetch(`${base}/api/v1/public/blog`, { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        const items = Array.isArray(json?.data) ? json.data : Array.isArray(json?.data?.items) ? json.data.items : []
-        setPosts(items.slice(0, 8))
-      })
-      .catch(() => setPosts([]))
-  }, [])
+  // SSR seed (server-prefetch.ts) so post titles ship in the HTML; client fetch otherwise.
+  const posts = (useBlogPosts() ?? []).slice(0, 8)
   return (
     <section className="mx-auto max-w-6xl px-4 py-6">
       <div className="sf-section-head">
@@ -298,7 +290,7 @@ export function AddToCartBoxWidget({ productSlug, editing = false, widget }: { p
         <p className="mt-3 text-2xl font-bold">{money}</p>
         {showVariants ? (
           <div className="mt-3">
-            <VariantPicker variants={variantList} selection={selection} title={propStr(p, "variantTitle", "انتخاب سایز")} />
+            <VariantPicker variants={variantList} selection={selection} title={propStr(p, "variantTitle", "انتخاب سایز")} preferTitle={Boolean(propStr(p, "variantTitle", ""))} imageSwatches={propBool(p, "imageSwatches", false)} />
           </div>
         ) : null}
         <p className="mt-1 text-xs text-muted-foreground">{inStock ? t("stock_in") : t("stock_out")}</p>
