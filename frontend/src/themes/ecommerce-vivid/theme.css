@@ -349,3 +349,27 @@ html[data-sf-scheme="dark"], html[data-sf-scheme="dark"] body { background: #141
 .sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) :is([class*="price"], .text-base, .text-lg) { font-size: clamp(.875rem, .85rem + .15vw, .9375rem) !important; font-weight: 800; }
 .sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) :is(.text-xs, .text-sm, .text-\[11px\], .text-\[12px\], .text-\[13px\], small, del, [class*="meta"], [class*="badge"]) { font-size: .75rem !important; }
 .sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) button { font-size: .8125rem; }
+
+/* Round 3d: softer warm text in light mode (AA on cream: #3a2e31 ≈ 11:1, #6b5d60 ≈ 5.8:1). */
+.sf-shell.sf-skin-vivid:not([data-sf-scheme="dark"]),
+.sf-shell.sf-skin-vivid:not([data-sf-scheme="dark"]) :is(.wb-canvas, .wb-site) {
+  --color-foreground: #3a2e31;
+  --color-card-foreground: #3a2e31;
+  --color-popover-foreground: #3a2e31;
+  --color-muted-foreground: #6b5d60;
+}
+.sf-shell.sf-skin-vivid:not([data-sf-scheme="dark"]) { color: #3a2e31; }
+.sf-shell.sf-skin-vivid:not([data-sf-scheme="dark"]) :is(.sf-store-header, .sfc-pdp, .wsc, .sf-cart-layout, .wbc) :is(h1, h2, h3, h4) { color: #2a2023; }
+
+/* Round 3d: mega menu, solid readable surface. */
+.sf-skin-vivid .wsx-mega { background: #faf6f1; color: #3a2e31; border-color: rgba(58, 46, 49, .12); }
+.sf-skin-vivid .wsx-mega :is(a, span, strong) { color: #3a2e31; }
+.sf-skin-vivid .wsx-mega .wsx-mega__name { color: #2a2023; font-weight: 800; }
+.sf-skin-vivid .wsx-mega :is(a:hover, a:hover span, .wsx-mega__item:hover .wsx-mega__name) { color: #e85a71; }
+.sf-skin-vivid .wsx-mega .text-muted-foreground { color: #6b5d60; }
+.sf-skin-vivid .wsx-mega__img { position: relative; }
+.sf-skin-vivid .wsx-mega__img > span { color: #e85a71; }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wsx-mega { background: #1e181b !important; color: #f4ece8; border-color: rgba(255, 255, 255, .1); }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wsx-mega :is(a, span, strong, .wsx-mega__name) { color: #f4ece8; }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wsx-mega .text-muted-foreground { color: #bfb1b4; }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wsx-mega :is(a:hover, a:hover span, .wsx-mega__item:hover .wsx-mega__name) { color: #f08aa0; }
