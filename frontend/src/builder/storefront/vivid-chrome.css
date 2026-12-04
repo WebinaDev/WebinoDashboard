@@ -178,3 +178,45 @@
   .wsx-dropdown, .wsx-sheet { animation: none; }
   .wsx-drawer__sheet, .wsx-drawer__scrim { transition: none; }
 }
+
+/* ---------- Round 3: icon-only glass access bar ---------- */
+@media (max-width: 767px) {
+  .wsx-bar {
+    --wsx-glass: rgba(255, 252, 250, .58);
+    --wsx-glass-edge: rgba(255, 255, 255, .7);
+    inset-inline: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); height: 62px; padding: 7px; border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0)) , color-mix(in srgb, var(--wsx-card) 55%, var(--wsx-glass));
+    backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid var(--wsx-glass-edge);
+    box-shadow: 0 20px 44px -18px rgba(26, 18, 20, .5), 0 2px 8px -2px rgba(26, 18, 20, .12), inset 0 1px 0 rgba(255, 255, 255, .75), inset 0 -1px 0 rgba(255, 255, 255, .18);
+  }
+  [data-sf-scheme="dark"] .wsx-bar, html.dark .wsx-bar {
+    --wsx-glass: rgba(26, 20, 23, .62);
+    --wsx-glass-edge: rgba(255, 255, 255, .14);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, 0)), var(--wsx-glass);
+    box-shadow: 0 20px 44px -18px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .12);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .wsx-bar { background: var(--wsx-card) !important; }
+}
+.wsx-bar__item { gap: 0; border-radius: 999px; color: color-mix(in srgb, var(--wsx-ink) 72%, transparent); }
+.wsx-bar__label { display: none; }
+.wsx-bar__icon svg { width: 24px; height: 24px; }
+.wsx-bar__item.is-active { color: var(--wsx-primary); background: color-mix(in srgb, var(--wsx-primary) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wsx-primary) 22%, transparent); }
+.wsx-bar__item.is-active::after {
+  content: ""; position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 999px; background: var(--wsx-primary);
+}
+
+/* ---------- Round 3: search contrast (light and dark) ---------- */
+.wsx-search, .wsx-sheet { color: var(--wsx-ink); }
+.wsx-search__field { color: var(--wsx-ink); }
+.wsx-search__field input, .wsx-sheet input { color: var(--wsx-ink) !important; -webkit-text-fill-color: var(--wsx-ink); caret-color: var(--wsx-primary); }
+.wsx-search__field input::placeholder, .wsx-sheet input::placeholder { color: var(--wsx-muted-fg); opacity: 1; -webkit-text-fill-color: var(--wsx-muted-fg); }
+.wsx-search__field svg { color: var(--wsx-muted-fg); }
+.wsx-block h4 { color: var(--wsx-ink); }
+.wsx-chip { color: color-mix(in srgb, var(--wsx-primary) 80%, var(--wsx-ink)); }
+.wsx-chip.is-muted { color: var(--wsx-ink); background: var(--wsx-muted); }
+.wsx-hit__body strong, .wsx-hit__body b, .wsx-hit__name { color: var(--wsx-ink); }
+.wsx-hit__body small { color: var(--wsx-muted-fg); }
+.wsx-hit__price, .wsx-hit__body .wsx-price { color: var(--wsx-ink); font-weight: 800; }

@@ -88,18 +88,17 @@ export function StoreMobileAccessBar({ items, cartCount, onMenu, accountHref }: 
                 {barIcon(item.icon)}
                 {item.href === "/cart" && cartCount > 0 ? <span className="wsx-bar__badge">{formatNumber(cartCount, normalizeUiLocale(locale))}</span> : null}
               </span>
-              <span className="wsx-bar__label">{item.label}</span>
             </>
           )
           if (item.href === "#menu") {
             return (
-              <button key={item.label} type="button" className="wsx-bar__item" onClick={onMenu}>
+              <button key={item.label} type="button" className="wsx-bar__item" aria-label={item.label} title={item.label} onClick={onMenu}>
                 {content}
               </button>
             )
           }
           return (
-            <Link key={item.label} href={href} className={`wsx-bar__item ${isActive(item.href) ? "is-active" : ""}`} aria-current={isActive(item.href) ? "page" : undefined}>
+            <Link key={item.label} href={href} className={`wsx-bar__item ${isActive(item.href) ? "is-active" : ""}`} aria-label={item.href === "/cart" && cartCount > 0 ? `${item.label} (${cartCount})` : item.label} title={item.label} aria-current={isActive(item.href) ? "page" : undefined}>
               {content}
             </Link>
           )
