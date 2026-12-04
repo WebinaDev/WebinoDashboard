@@ -155,6 +155,7 @@ final class LinkHubBlockPresenter
             'alt' => $this->text($p['alt'] ?? null, 200) ?? '',
             'caption' => $this->text($p['caption'] ?? null, 240),
             'href' => LinkHubTheme::safeUrl($p['href'] ?? null),
+            'placement' => ($p['placement'] ?? null) === 'top' ? 'top' : null,
         ];
     }
 
@@ -171,6 +172,7 @@ final class LinkHubBlockPresenter
                 'url' => $src,
                 'alt' => $this->text($row['alt'] ?? null, 200) ?? '',
                 'caption' => $this->text($row['caption'] ?? null, 240),
+                'href' => LinkHubTheme::safeUrl($row['href'] ?? null),
             ];
             if (count($images) >= 24) {
                 break;
@@ -182,8 +184,10 @@ final class LinkHubBlockPresenter
 
         return [
             'title' => $this->text($p['title'] ?? null, 120),
-            'layout' => in_array($p['layout'] ?? null, ['grid', 'carousel'], true) ? $p['layout'] : 'grid',
+            'layout' => in_array($p['layout'] ?? null, ['grid', 'carousel', 'logos'], true) ? $p['layout'] : 'grid',
             'images' => $images,
+            // Spotlight layout: 'top' renders the block above the link tiles instead of after them.
+            'placement' => ($p['placement'] ?? null) === 'top' ? 'top' : null,
         ];
     }
 

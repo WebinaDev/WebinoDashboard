@@ -436,7 +436,7 @@ function BlockFields({
   }
 
   if (block.type === "gallery") {
-    const images = Array.isArray(p.images) ? (p.images as Array<{ url: string; alt?: string; caption?: string }>) : []
+    const images = Array.isArray(p.images) ? (p.images as Array<{ url: string; alt?: string; caption?: string; href?: string }>) : []
     return (
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="عنوان">
@@ -450,6 +450,18 @@ function BlockFields({
             options={[
               ["grid", "شبکه‌ای"],
               ["carousel", "اسلایدی"],
+              ["logos", "ردیف لوگو (با پیوند)"],
+            ]}
+          />
+        </Field>
+        <Field label="جایگاه در قالب اسپاتلایت">
+          <Select
+            label="جایگاه"
+            value={String(p.placement ?? "")}
+            onChange={(v) => onPayload({ ...p, placement: v || null })}
+            options={[
+              ["", "پس از پیوندها"],
+              ["top", "بالای پیوندها"],
             ]}
           />
         </Field>
@@ -468,6 +480,12 @@ function BlockFields({
                   placeholder="متن جایگزین"
                   value={img.alt ?? ""}
                   onChange={(e) => onPayload({ ...p, images: images.map((r, k) => (k === i ? { ...r, alt: e.target.value } : r)) })}
+                />
+                <Input
+                  placeholder="پیوند (اختیاری)"
+                  dir="ltr"
+                  value={img.href ?? ""}
+                  onChange={(e) => onPayload({ ...p, images: images.map((r, k) => (k === i ? { ...r, href: e.target.value } : r)) })}
                 />
                 <div className="flex justify-between">
                   <Button

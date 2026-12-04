@@ -322,8 +322,8 @@ function MapBlock({ p, preview }: { p: Record<string, unknown>; preview?: boolea
   )
 }
 
-function GalleryBlock({ p }: { p: Record<string, unknown> }) {
-  const images = Array.isArray(p.images) ? (p.images as Array<{ url: string; alt?: string; caption?: string }>) : []
+function GalleryBlock({ p, preview }: { p: Record<string, unknown>; preview?: boolean }) {
+  const images = Array.isArray(p.images) ? (p.images as Array<{ url: string; alt?: string; caption?: string; href?: string | null }>) : []
   const [open, setOpen] = useState<number | null>(null)
   useEffect(() => {
     if (open === null) return
@@ -339,6 +339,25 @@ function GalleryBlock({ p }: { p: Record<string, unknown> }) {
   return (
     <section className="lh-gallery-wrap">
       {p.title ? <h2 className="lh-section-title">{String(p.title)}</h2> : null}
+      {p.layout === "logos" ? (
+        <div className="lh-logos">
+          {images.map((img, i) => {
+            // eslint-disable-next-line @next/next/no-img-element
+            const pic = <img src={img.url} alt={img.alt || ""} loading="lazy" decoding="async" />
+            return img.href ? (
+              <a key={img.url + i} className="lh-logo" href={preview ? undefined : img.href} target="_blank" rel="noreferrer noopener" title={img.alt || undefined}>
+                {pic}
+                {img.caption ? <span>{img.caption}</span> : null}
+              </a>
+            ) : (
+              <span key={img.url + i} className="lh-logo" title={img.alt || undefined}>
+                {pic}
+                {img.caption ? <span>{img.caption}</span> : null}
+              </span>
+            )
+          })}
+        </div>
+      ) : (
       <div className={`lh-gallery is-${p.layout === "carousel" ? "carousel" : "grid"}`}>
         {images.map((img, i) => (
           <button key={img.url + i} type="button" className="lh-gallery-item" onClick={() => setOpen(i)} aria-label={img.alt || `تصویر ${faDigits(i + 1)}`}>
@@ -347,6 +366,7 @@ function GalleryBlock({ p }: { p: Record<string, unknown> }) {
           </button>
         ))}
       </div>
+      )}
       {current ? (
         <div className="lh-lightbox" role="dialog" aria-modal="true" aria-label={current.alt || "تصویر"} onClick={() => setOpen(null)}>
           <button type="button" className="lh-lightbox-close" aria-label="بستن" onClick={() => setOpen(null)}>
@@ -502,7 +522,7 @@ export function BlockView({ block, h }: { block: PublicBlock; h: Handlers }) {
     case "image":
       return <ImageBlock p={p} preview={h.preview} />
     case "gallery":
-      return <GalleryBlock p={p} />
+      return <GalleryBlock p={p} preview={h.preview} />
     case "map":
       return <MapBlock p={p} preview={h.preview} />
     case "hours":

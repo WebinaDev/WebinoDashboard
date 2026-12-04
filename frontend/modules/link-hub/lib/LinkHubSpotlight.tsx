@@ -154,7 +154,10 @@ export function LinkHubSpotlight({ page: rawPage, handlers = {}, footer }: { pag
   const linkTiles = tiles.filter((x) => !["phone", "mail", "whatsapp"].includes(x.kind))
   const directTiles = tiles.filter((x) => ["phone", "mail", "whatsapp"].includes(x.kind))
   const sections = page.blocks.filter((b) => b.type === "section")
-  const rest = page.blocks.filter((b) => !["cta", "link", "contact", "section"].includes(b.type))
+  const others = page.blocks.filter((b) => !["cta", "link", "contact", "section"].includes(b.type))
+  // Blocks marked placement=top (e.g. a logo row or gallery) render above the link tiles.
+  const lead = others.filter((b) => b.payload.placement === "top")
+  const rest = others.filter((b) => b.payload.placement !== "top")
   const highlights = (Array.isArray(t.highlights) ? t.highlights : []) as Array<Record<string, string>>
   const tags = (!fa && Array.isArray(t.tags_en) && t.tags_en.length ? t.tags_en : Array.isArray(t.tags) ? t.tags : []) as string[]
   const title = page.profile.title || ""
@@ -296,6 +299,14 @@ export function LinkHubSpotlight({ page: rawPage, handlers = {}, footer }: { pag
         </section>
 
         <main className="sp-main">
+          {lead.length ? (
+            <section className="sp-block sp-legacy">
+              {lead.map((b) => (
+                <BlockView key={b.id} block={b} h={handlers} />
+              ))}
+            </section>
+          ) : null}
+
           {linkTiles.length ? (
             <section className="sp-block">
               <h2 className="sp-h2">
