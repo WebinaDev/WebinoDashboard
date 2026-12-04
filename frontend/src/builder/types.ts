@@ -45,6 +45,8 @@ export type StyleProps = {
   alignItems?: "start" | "center" | "end" | "stretch" | "baseline"
   /** Grid columns: a count ("3") or a template ("2fr 1fr"). */
   gridColumns?: string
+  /** Base only: collapse a custom grid to one column on phones (default: on for 4+ columns; false = keep). */
+  stackOnMobile?: boolean
   gridRows?: string
   rowGap?: string
   columnGap?: string

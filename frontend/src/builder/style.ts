@@ -195,6 +195,15 @@ function pushLayout(rules: string[], id: string, child: string, style: Responsiv
     const block = [body ? `${sel}{${body}}` : "", reset].filter(Boolean).join("")
     if (block) rules.push(media ? `${media}{${block}}` : block)
   }
+  // «Stack on mobile»: a custom multi-column grid (4+ columns) with no own phone layout collapses to one
+  // column on phones instead of squeezing each column. Opt out with style.base.stackOnMobile = false.
+  const base = style.base
+  if (base?.display === "grid" && !style.mobile?.display && !style.mobile?.gridColumns && base.stackOnMobile !== false) {
+    const cols = Number(String(base.gridColumns ?? "").trim())
+    if (base.stackOnMobile === true || (Number.isFinite(cols) && cols >= 4)) {
+      rules.push(`${MEDIA.mobile}{${sel}{grid-template-columns:minmax(0,1fr)}${sel} > *{grid-column:1 / -1}}`)
+    }
+  }
 }
 
 function pushSpans(rules: string[], section: SectionNode) {

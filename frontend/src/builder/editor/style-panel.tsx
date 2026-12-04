@@ -126,6 +126,14 @@ export function StyleFields({ style, onChange, device, layout = false }: { style
             <>
               <TextIn label={t("layout_grid_columns")} value={style.gridColumns} placeholder="3 / 2fr 1fr" onChange={(gridColumns) => onChange({ gridColumns })} />
               <TextIn label={t("layout_grid_rows")} value={style.gridRows} placeholder="auto" onChange={(gridRows) => onChange({ gridRows })} />
+              {device === "desktop" ? (
+                <SelectIn
+                  label="ستون‌ها در موبایل"
+                  value={style.stackOnMobile === true ? "stack" : style.stackOnMobile === false ? "keep" : ""}
+                  options={[{ value: "", label: "خودکار (۴ ستون به بالا زیر هم)" }, { value: "stack", label: "همیشه زیر هم" }, { value: "keep", label: "حفظ ستون‌ها" }]}
+                  onChange={(v) => onChange({ stackOnMobile: v === "stack" ? true : v === "keep" ? false : undefined })}
+                />
+              ) : null}
             </>
           ) : null}
           {style.display === "flex" || style.display === "grid" ? (
