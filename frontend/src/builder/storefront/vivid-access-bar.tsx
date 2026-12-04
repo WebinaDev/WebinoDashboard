@@ -4,7 +4,8 @@
 import { Grid2x2, Home, Menu, Search, ShoppingBag, UserRound } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, useMemo, useRef, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 
 import { formatNumber, normalizeUiLocale } from "@/lib/locale"
 import { useLocale } from "next-intl"
@@ -77,8 +78,13 @@ export function StoreMobileAccessBar({ items, cartCount, onMenu, accountHref }: 
     prevCount.current = cartCount
   }, [cartCount])
   const isActive = (href: string) => (href === "/" ? pathname === "/" : href.startsWith("/") && pathname.startsWith(href))
-  return (
-    <>
+  // Portal to <body>: a transformed/filtered ancestor (sticky header blur, motion wrappers) breaks
+  // both position:fixed and backdrop-filter, which made the bar look flat instead of glass.
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  useEffect(() => setHost(document.body), [])
+  if (!host) return null
+  return createPortal(
+    <div className="wsx-bar-host">
       <nav ref={bar} className="wsx-bar" aria-label="دسترسی سریع">
         {items.map((item) => {
           const href = item.href === "/account" ? accountHref : item.href
@@ -104,7 +110,8 @@ export function StoreMobileAccessBar({ items, cartCount, onMenu, accountHref }: 
           )
         })}
       </nav>
-    </>
+    </div>,
+    host,
   )
 }
 

@@ -141,7 +141,7 @@
 .wsx-bar-spacer { display: none !important; }
 .wsx-bar { display: none; }
 @media (max-width: 767px) {
-  .sf-shell:has(.wsx-bar) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  body:has(.wsx-bar) .sf-shell { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   .wsx-bar {
     position: fixed; inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 70;
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: center; height: 66px; padding: 6px;
@@ -227,7 +227,38 @@
     bottom: calc(62px + 12px + 10px + env(safe-area-inset-bottom)) !important;
     z-index: 65;
   }
-  .sf-shell:has(.wsx-bar):has(.sfc-sticky-cta, .sf-sticky-cta, .sf-cart-mobilebar) {
+  body:has(.wsx-bar) .sf-shell:has(.sfc-sticky-cta, .sf-sticky-cta, .sf-cart-mobilebar) {
     padding-bottom: calc(62px + 12px + 96px + env(safe-area-inset-bottom));
   }
+}
+
+/* Round 3c: real glass (bar is portaled to <body>, so no ancestor breaks backdrop-filter). */
+@media (max-width: 767px) {
+  .wsx-bar-host .wsx-bar {
+    display: grid; position: fixed; inset-inline: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 70;
+    height: 62px; padding: 7px; border-radius: 999px; isolation: isolate;
+    --wsx-ink: #1a1214; --wsx-primary: #e85a71; --wsx-card: #fffaf6;
+    color: #1a1214;
+    background: linear-gradient(135deg, rgba(255, 255, 255, .38) 0%, rgba(255, 255, 255, .08) 45%, rgba(255, 255, 255, .22) 100%), rgba(255, 255, 255, .55);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, .6);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(255, 255, 255, .2);
+  }
+  html[data-sf-scheme="dark"] .wsx-bar-host .wsx-bar {
+    --wsx-ink: #f6eee6; --wsx-card: #1a1214;
+    color: #f6eee6;
+    background: linear-gradient(135deg, rgba(255, 255, 255, .12) 0%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, .06) 100%), rgba(26, 18, 20, .55);
+    border-color: rgba(255, 255, 255, .16);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .14);
+  }
+  .wsx-bar-host .wsx-bar__item { color: var(--wsx-ink); filter: drop-shadow(0 1px 1.5px rgba(255, 255, 255, .55)); }
+  html[data-sf-scheme="dark"] .wsx-bar-host .wsx-bar__item { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+  .wsx-bar-host .wsx-bar__icon svg { width: 24px; height: 24px; stroke-width: 2; }
+  .wsx-bar-host .wsx-bar__item.is-active { color: var(--wsx-primary); background: rgba(232, 90, 113, .16); box-shadow: inset 0 0 0 1px rgba(232, 90, 113, .28); }
+  .wsx-bar-host .wsx-bar__badge { box-shadow: 0 0 0 2px rgba(255, 255, 255, .9); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .wsx-bar-host .wsx-bar { background: rgba(250, 246, 241, .92) !important; }
+  html[data-sf-scheme="dark"] .wsx-bar-host .wsx-bar { background: rgba(26, 18, 20, .92) !important; }
 }
