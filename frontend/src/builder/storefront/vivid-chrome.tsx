@@ -18,15 +18,8 @@ import { fetchCatalogPayload } from "./use-catalog"
 import "./vivid-chrome.css"
 
 /** Instagram glyph (brand icons are not shipped by lucide). */
-export function Instagram(props: { "aria-hidden"?: boolean; className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="1em" height="1em" {...props}>
-      <rect x="3" y="3" width="18" height="18" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" />
-    </svg>
-  )
-}
+import { Instagram } from "./vivid-access-bar"
+export { Instagram }
 
 const HISTORY_KEY = "wb_search_history"
 
@@ -457,95 +450,3 @@ export function StoreMobileDrawer({
   )
 }
 
-export type AccessBarItem = { label: string; href: string; icon: string }
-
-export const DEFAULT_ACCESS_BAR: AccessBarItem[] = [
-  { label: "خانه", href: "/", icon: "home" },
-  { label: "دسته‌بندی", href: "#menu", icon: "grid" },
-  { label: "سبد خرید", href: "/cart", icon: "bag" },
-  { label: "حساب کاربری", href: "/account", icon: "user" },
-]
-
-function barIcon(icon: string): ReactNode {
-  switch (icon) {
-    case "home":
-      return <Home aria-hidden />
-    case "grid":
-      return <Grid2x2 aria-hidden />
-    case "bag":
-    case "cart":
-      return <ShoppingBag aria-hidden />
-    case "user":
-      return <UserRound aria-hidden />
-    case "search":
-      return <Search aria-hidden />
-    case "instagram":
-      return <Instagram aria-hidden />
-    default:
-      return <Menu aria-hidden />
-  }
-}
-
-export function parseAccessBar(raw: unknown): AccessBarItem[] {
-  if (typeof raw !== "string" || !raw.trim()) return DEFAULT_ACCESS_BAR
-  const rows = raw
-    .split("\n")
-    .map((line) => line.split("|").map((s) => s.trim()))
-    .filter(([label, href]) => label && href)
-    .map(([label, href, icon]) => ({ label, href, icon: icon || "menu" }))
-  return rows.length ? rows.slice(0, 5) : DEFAULT_ACCESS_BAR
-}
-
-/** Sticky glass bottom bar for phones. `#menu` opens the drawer; `/cart` carries the cart count. */
-export function StoreMobileAccessBar({ items, cartCount, onMenu, accountHref }: { items: AccessBarItem[]; cartCount: number; onMenu: () => void; accountHref: string }) {
-  const pathname = usePathname() || "/"
-  const locale = useLocale()
-  const bar = useRef<HTMLElement>(null)
-  const prevCount = useRef(cartCount)
-  useEffect(() => {
-    if (cartCount > prevCount.current && !reduceMotion() && bar.current) {
-      const badge = bar.current.querySelector(".wsx-bar__badge")
-      if (badge) void import("gsap").then(({ gsap }) => gsap.fromTo(badge, { scale: 0.4 }, { scale: 1, duration: 0.5, ease: "back.out(3)" }))
-    }
-    prevCount.current = cartCount
-  }, [cartCount])
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : href.startsWith("/") && pathname.startsWith(href))
-  return (
-    <>
-      <div className="wsx-bar-spacer" aria-hidden />
-      <nav ref={bar} className="wsx-bar" aria-label="دسترسی سریع">
-        {items.map((item) => {
-          const href = item.href === "/account" ? accountHref : item.href
-          const content = (
-            <>
-              <span className="wsx-bar__icon">
-                {barIcon(item.icon)}
-                {item.href === "/cart" && cartCount > 0 ? <span className="wsx-bar__badge">{formatNumber(cartCount, normalizeUiLocale(locale))}</span> : null}
-              </span>
-              <span className="wsx-bar__label">{item.label}</span>
-            </>
-          )
-          if (item.href === "#menu") {
-            return (
-              <button key={item.label} type="button" className="wsx-bar__item" onClick={onMenu}>
-                {content}
-              </button>
-            )
-          }
-          return (
-            <Link key={item.label} href={href} className={`wsx-bar__item ${isActive(item.href) ? "is-active" : ""}`} aria-current={isActive(item.href) ? "page" : undefined}>
-              {content}
-            </Link>
-          )
-        })}
-      </nav>
-    </>
-  )
-}
-
-export function useSplitLines(raw: unknown): string[] {
-  return useMemo(
-    () => (typeof raw === "string" ? raw.split(/\n|،|,/).map((s) => s.trim()).filter(Boolean).slice(0, 12) : []),
-    [raw],
-  )
-}

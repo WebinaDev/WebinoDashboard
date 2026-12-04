@@ -375,8 +375,11 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
       { kind: "link", key: "moreHref", label: "پیوند همه مطالب" },
       { kind: "switch", key: "showExcerpt", label: "نمایش خلاصه" },
       { kind: "switch", key: "showDate", label: "نمایش تاریخ" },
+      { kind: "switch", key: "showMeta", label: "نمایش نویسنده، دیدگاه و زمان مطالعه" },
+      { kind: "text", key: "author", label: "نام نویسنده پیش‌فرض (اختیاری)" },
+      { kind: "select", key: "layout", label: "چیدمان دسکتاپ", options: [{ value: "featured", label: "کارت ویژه کنار کارت‌های کوچک" }, { value: "row", label: "یک ردیف اسلایدی" }] },
     ],
-    create: () => node("blog-carousel", { title: "از مجله", limit: 8, moreLabel: "همه مطالب", moreHref: "/blog", showExcerpt: true, showDate: true }),
+    create: () => node("blog-carousel", { title: "وبلاگ", limit: 8, moreLabel: "مشاهده همه", moreHref: "/blog", showExcerpt: true, showDate: true, showMeta: true, layout: "featured" }),
   },
   {
     type: "product-gallery",

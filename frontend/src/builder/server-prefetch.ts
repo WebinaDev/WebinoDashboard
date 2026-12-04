@@ -7,6 +7,17 @@ import type { BuilderDocument, SectionNode, WidgetNode } from "./types"
 import { buildCatalogQuery, catalogApiSort } from "./storefront/catalog-query"
 import { splitRows } from "./render/split-rows"
 
+/** Blog list without bodies (keeps the RSC payload small); adds read_minutes from the body length. */
+function slimBlogPosts(data: unknown): unknown {
+  if (!Array.isArray(data)) return data ?? null
+  return data.map((row) => {
+    if (!row || typeof row !== "object") return row
+    const { body, builder_draft: _d, builder_published: _p, password: _pw, ...rest } = row as Record<string, unknown>
+    const words = typeof body === "string" ? body.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length : 0
+    return { ...rest, read_minutes: (rest as { read_minutes?: number }).read_minutes ?? Math.max(1, Math.round(words / 200)) }
+  })
+}
+
 /** Same string as useProductQuery/productQueryString (kept here so the server module stays client-free). */
 function productQs(sort: string, limit: number, category = "", brand = "", onSale = false, inStock = false): string {
   const params = new URLSearchParams({ per_page: String(Math.max(1, Math.min(48, limit))), page: "1", sort: catalogApiSort(sort) })
@@ -161,7 +172,7 @@ export async function prefetchForDocuments(docs: (BuilderDocument | null | undef
     }
     const res = await apiServer<{ data?: unknown; meta?: unknown }>(`/api${key}`, { revalidate: 60, tags: [key.startsWith("/v1/public/cafe") ? "cafe" : key.startsWith("/v1/public/blog") ? "blog" : "poetry"] })
     if (res && "data" in res) {
-      out[key] = res.data ?? null
+      out[key] = key === "/v1/public/blog" ? slimBlogPosts(res.data) : res.data ?? null
       if (res.meta) out[`${key}::meta`] = res.meta
     }
   }))

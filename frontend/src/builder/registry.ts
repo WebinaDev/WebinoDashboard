@@ -232,6 +232,7 @@ const CORE_WIDGETS: WidgetDef[] = [
       { kind: "switch", key: "mobileCompact", label: "هدر ساده موبایل (منو، لوگو، جستجو)" },
       { kind: "switch", key: "mobileDrawer", label: "منوی کشویی شیشه‌ای موبایل" },
       { kind: "switch", key: "mobileBar", label: "نوار دسترسی پایین موبایل" },
+      { kind: "switch", key: "megaOverlay", label: "دسته‌بندی‌ها به‌صورت مگامنوی شناور (هاور)" },
       { kind: "textarea", key: "mobileBarItems", label: "آیتم‌های نوار پایین (برچسب|نشانی|آیکن؛ #menu = باز کردن منو؛ آیکن‌ها: home، grid، bag، user، search)" },
       { kind: "url", key: "instagram", label: "پیوند اینستاگرام (دعوت به دنبال کردن در منو)" },
       { kind: "text", key: "instagramLabel", label: "متن دعوت اینستاگرام" },

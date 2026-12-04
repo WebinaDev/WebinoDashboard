@@ -9,13 +9,13 @@ import { trackAnalyticsEvent } from "@/lib/analytics-track"
 
 import { ArrowLeft, Minus, Moon, Plus, Search, ShieldCheck, ShoppingBag, Sun, Trash2, Truck, UserRound } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
 import { ApiError, api } from "@/lib/api"
 import { formatDate, formatNumber, normalizeUiLocale, toLatinDigits, toLocaleDigits } from "@/lib/locale"
-import { useThemeSettings } from "@/providers/AppProviders"
 
 import { cartCount, cartLineKey, cartServerSnapshot, cartSnapshot, clearCart, setQty, subscribeCart } from "../cart"
 import { toneClass, mapApiProduct, productCardSrcSet, type ShopProduct } from "../catalog"
@@ -24,7 +24,12 @@ import type { WidgetNode } from "../types"
 import { addShopItem, removeServerLine, serverLinePrice, setServerLineQty, syncGuestCart, useGuestCheckoutAllowed, useServerCart } from "./actions"
 import { SteppedCheckoutGate } from "./stepped-checkout"
 import { VariantPicker, useVariantSelection } from "./variant-picker"
-import { StoreLiveSearch, StoreMobileAccessBar, StoreMobileDrawer, parseAccessBar, useSplitLines } from "./vivid-chrome"
+import { StoreMobileAccessBar, parseAccessBar, useSplitLines } from "./vivid-access-bar"
+import { useStoreScheme } from "./store-scheme"
+import { Img } from "../render/img"
+// Live search and the drawer are opt-in and heavy: separate chunks, loaded only when a header enables them.
+const StoreLiveSearch = dynamic(() => import("./vivid-chrome").then((m) => m.StoreLiveSearch), { ssr: false, loading: () => <div className="wsx-ph" aria-hidden /> })
+const StoreMobileDrawer = dynamic(() => import("./vivid-chrome").then((m) => m.StoreMobileDrawer), { ssr: false })
 import { useGatewayLabel } from "@/lib/gateway-label"
 import { CartAddedModal, type CartAddedPayload } from "./cart-added-modal"
 import { ProductPriceHistory } from "./storefront-extras"
@@ -1229,7 +1234,8 @@ function DefaultStorefrontHeader({
   const { cart, auth } = useServerCart()
   const serverCount = (cart?.items ?? []).reduce((sum, line) => sum + line.quantity, 0)
   const shown = auth === "auth" ? serverCount : count
-  const { resolvedMode, setMode } = useThemeSettings()
+  // Storefront scheme (data-sf-scheme on the shell), not the dashboard theme.
+  const { dark, toggle: toggleScheme } = useStoreScheme()
   const [open, setOpen] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [query, setQuery] = useState("")
@@ -1237,7 +1243,6 @@ function DefaultStorefrontHeader({
   const catalog = useCatalog(8)
   const links = parseLinks(widget.props.links, NAV)
   const name = siteName || propStr(widget.props, "mark", "ویبینو")
-  const dark = resolvedMode === "dark"
   // «منوها»: assigned menus replace the widget's own links; nothing assigned keeps the defaults.
   const loggedIn = auth === "auth" ? true : auth === "guest" ? false : null
   const menuSlug = propStr(widget.props, "menu", "") || undefined
@@ -1264,11 +1269,16 @@ function DefaultStorefrontHeader({
   }
   const accountHref = loggedIn ? "/account" : `/login?next=${encodeURIComponent("/account")}`
   const hideOnPhone = compact ? "max-md:hidden!" : ""
+  // Categories as a hover mega menu floating over the page (never pushes content).
+  const megaOverlay = propBool(widget.props, "megaOverlay", false)
+  // Mount (and download) the drawer chunk only after the first open.
+  const [drawerReady, setDrawerReady] = useState(false)
+  if (mobileNav && !drawerReady) setDrawerReady(true)
 
   return (
     <>
       {propBool(widget.props, "hideTopBar", false) ? null : <StorefrontTopBar />}
-      {drawer ? (
+      {drawer && drawerReady ? (
         <StoreMobileDrawer
           open={mobileNav}
           onClose={() => setMobileNav(false)}
@@ -1277,7 +1287,7 @@ function DefaultStorefrontHeader({
           siteName={name}
           logoUrl={logoUrl}
           dark={dark}
-          onToggleTheme={() => setMode(dark ? "light" : "dark")}
+          onToggleTheme={toggleScheme}
           instagram={propStr(widget.props, "instagram", "")}
           instagramLabel={propStr(widget.props, "instagramLabel", "")}
           account={{ href: accountHref, label: loggedIn ? "حساب کاربری" : t("account_login") }}
@@ -1314,7 +1324,7 @@ function DefaultStorefrontHeader({
           type="button"
           className={`grid size-10 place-items-center rounded-full bg-muted ${hideOnPhone}`}
           aria-label={dark ? t("theme_to_light") : t("theme_to_dark")}
-          onClick={() => setMode(dark ? "light" : "dark")}
+          onClick={toggleScheme}
         >
           {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </button>
@@ -1333,10 +1343,46 @@ function DefaultStorefrontHeader({
           <span className="grid size-5 place-items-center rounded-full bg-card text-[11px] text-foreground">{digits(shown, locale)}</span>
         </Link>
       </div>
-      <div className={`mx-auto flex max-w-6xl items-center gap-2 px-4 pb-3 ${hideOnPhone}`}>
-        <button type="button" className="inline-flex items-center gap-2 rounded-full px-2 py-1 text-sm font-bold" onClick={() => setOpen((value) => !value)}>
+      <div
+        className={`mx-auto flex max-w-6xl items-center gap-2 px-4 pb-3 ${hideOnPhone} ${megaOverlay ? "wsx-megahost" : ""}`}
+        onMouseLeave={megaOverlay ? () => setOpen(false) : undefined}
+      >
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-full px-2 py-1 text-sm font-bold"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          onMouseEnter={megaOverlay ? () => setOpen(true) : undefined}
+          onFocus={megaOverlay ? () => setOpen(true) : undefined}
+        >
           {t("categories")}
         </button>
+        {megaOverlay && open ? (
+          <div className="wsx-mega" role="menu" onMouseEnter={() => setOpen(true)}>
+            <div className="wsx-mega__grid">
+              {catalog.categories.filter((c) => !c.parentId).slice(0, 12).map((item) => (
+                <Link key={item.slug} role="menuitem" href={`/shop?category=${item.slug}`} className="wsx-mega__item" onClick={() => setOpen(false)}>
+                  <span className="wsx-mega__img">
+                    {item.image ? <Img src={item.image} alt="" loading="lazy" /> : <span aria-hidden>{item.name.slice(0, 1)}</span>}
+                  </span>
+                  <span className="wsx-mega__name">{item.name}</span>
+                </Link>
+              ))}
+            </div>
+            {megaMenu ? (
+              <div className="wsx-mega__cols">
+                {megaMenu.map((it) => (
+                  <div key={it.id} className="grid content-start gap-1">
+                    <NavItemLink item={it} className="inline-flex items-center gap-1 font-bold" onNavigate={() => setOpen(false)} />
+                    {(it.children ?? []).map((c) => (
+                      <NavItemLink key={c.id} item={c} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" onNavigate={() => setOpen(false)} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <nav className="hidden flex-1 flex-wrap items-center justify-end gap-1 md:flex [&>a]:inline-flex [&>a]:items-center [&>a]:gap-1 [&>a]:rounded-full [&>a]:px-3 [&>a]:py-1.5 [&>a]:text-sm [&>a:hover]:bg-muted [&>div>a]:inline-flex [&>div>a]:items-center [&>div>a]:gap-1 [&>div>a]:rounded-full [&>div>a]:px-3 [&>div>a]:py-1.5 [&>div>a]:text-sm">
           {mainMenu ? mainMenu.map((it) => <NavHeaderItem key={it.id} item={it} />) : links.map((link) => (
             <Link key={link.href + link.label} href={link.href} className="rounded-full px-3 py-1.5 text-sm hover:bg-muted">
@@ -1345,7 +1391,7 @@ function DefaultStorefrontHeader({
           ))}
         </nav>
       </div>
-      {open ? (
+      {open && !megaOverlay ? (
         <div className="border-t border-border bg-card pb-4">
           <div className="mx-auto hidden max-w-6xl px-4 pt-3 md:block">
             {megaMenu ? (

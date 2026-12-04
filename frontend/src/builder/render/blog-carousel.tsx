@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, MessageCircle, UserRound } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -10,7 +10,18 @@ import { Img } from "./img"
 import { useBuilderRuntime } from "./runtime"
 import "./blog-carousel.css"
 
-export type BlogPostLite = { slug: string; title: string; excerpt?: string | null; cover_url?: string | null; published_at?: string | null; category?: { name?: string | null; slug?: string | null } | null }
+export type BlogPostLite = {
+  slug: string
+  title: string
+  excerpt?: string | null
+  cover_url?: string | null
+  published_at?: string | null
+  category?: { name?: string | null; slug?: string | null } | null
+  author?: { name?: string | null } | string | null
+  comments_count?: number | null
+  read_minutes?: number | null
+  body?: string | null
+}
 
 export const BLOG_PREFETCH_KEY = "/v1/public/blog"
 
@@ -51,20 +62,38 @@ function faDate(iso?: string | null): string {
   return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", year: "numeric" }).format(d)
 }
 
+const faNum = (n: number) => n.toLocaleString("fa-IR")
+
+function readMinutes(post: BlogPostLite): number {
+  if (typeof post.read_minutes === "number" && post.read_minutes > 0) return post.read_minutes
+  const words = (post.body ?? post.excerpt ?? "").replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length
+  return Math.max(1, Math.round(words / 200))
+}
+
+function authorName(post: BlogPostLite, fallback: string): string {
+  if (typeof post.author === "string") return post.author
+  return post.author?.name || fallback
+}
+
 /**
- * Blog carousel (Webina): scroll-snap track with arrows, cover, category, date and excerpt.
+ * Blog carousel (Webina): rounded image cards in a horizontal, swipeable track.
+ * layout=featured (default): on desktop the first post is a large card with its title over the
+ * image next to smaller cards; layout=row: equal cards in one scrolling row. Phones always swipe.
  * Server-rendered from the prefetch seed so post titles are in the HTML.
  */
 export function BlogCarouselWidget({ widget }: { widget: WidgetNode }) {
   const p = widget.props
-  const title = propStr(p, "title", "از مجله")
+  const title = propStr(p, "title", "وبلاگ")
   const subtitle = propStr(p, "subtitle", "")
   const limit = Math.max(1, Math.min(24, propNum(p, "limit", 8)))
   const category = propStr(p, "category", "").trim()
-  const moreLabel = propStr(p, "moreLabel", "همه مطالب")
+  const moreLabel = propStr(p, "moreLabel", "مشاهده همه")
   const moreHref = propStr(p, "moreHref", "/blog")
   const showExcerpt = propBool(p, "showExcerpt", true)
   const showDate = propBool(p, "showDate", true)
+  const showMeta = propBool(p, "showMeta", true)
+  const author = propStr(p, "author", "")
+  const layout = propStr(p, "layout", "featured") === "row" ? "row" : "featured"
   const all = useBlogPosts()
   const posts = (all ?? []).filter((post) => !category || post.category?.slug === category).slice(0, limit)
   const track = useRef<HTMLDivElement>(null)
@@ -76,7 +105,7 @@ export function BlogCarouselWidget({ widget }: { widget: WidgetNode }) {
     const sync = () => {
       const max = el.scrollWidth - el.clientWidth
       const pos = Math.abs(el.scrollLeft)
-      setEdge({ start: pos < 4, end: pos > max - 4 })
+      setEdge({ start: pos < 4, end: max <= 4 || pos > max - 4 })
     }
     sync()
     el.addEventListener("scroll", sync, { passive: true })
@@ -94,15 +123,35 @@ export function BlogCarouselWidget({ widget }: { widget: WidgetNode }) {
     const rtl = getComputedStyle(el).direction === "rtl"
     el.scrollBy({ left: dir * (rtl ? -1 : 1) * el.clientWidth * 0.85, behavior: "smooth" })
   }
+
+  const meta = (post: BlogPostLite) => {
+    if (!showMeta && !showDate) return null
+    const name = authorName(post, author)
+    const date = showDate ? faDate(post.published_at) : ""
+    return (
+      <span className="wbc__meta">
+        {showMeta && name ? <span><UserRound aria-hidden />{name}</span> : null}
+        {date ? <span><CalendarDays aria-hidden />{date}</span> : null}
+        {showMeta && typeof post.comments_count === "number" ? <span><MessageCircle aria-hidden />{faNum(post.comments_count)} دیدگاه</span> : null}
+        {showMeta ? <span><Clock aria-hidden />{faNum(readMinutes(post))} دقیقه مطالعه</span> : null}
+      </span>
+    )
+  }
+
   return (
-    <section className="wbc" aria-label={title}>
+    <section className={`wbc is-${layout}`} aria-label={title || "وبلاگ"}>
       <div className="wbc__head">
-        <div>
+        <div className="wbc__heading">
           {title ? <h2 className="wbc__title">{title}</h2> : null}
           {subtitle ? <p className="wbc__sub">{subtitle}</p> : null}
         </div>
         <div className="wbc__nav">
-          {moreHref ? <Link href={moreHref} className="wbc__more">{moreLabel}</Link> : null}
+          {moreHref ? (
+            <Link href={moreHref} className="wbc__more">
+              {moreLabel}
+              <ChevronLeft aria-hidden />
+            </Link>
+          ) : null}
           <button type="button" className="wbc__arrow" aria-label="قبلی" disabled={edge.start} onClick={() => scroll(-1)}><ChevronRight aria-hidden /></button>
           <button type="button" className="wbc__arrow" aria-label="بعدی" disabled={edge.end} onClick={() => scroll(1)}><ChevronLeft aria-hidden /></button>
         </div>
@@ -110,16 +159,15 @@ export function BlogCarouselWidget({ widget }: { widget: WidgetNode }) {
       <div ref={track} className="wbc__track">
         {(all ? posts : Array.from({ length: 3 }, () => null)).map((post, i) =>
           post ? (
-            <Link key={post.slug} href={`/blog/${post.slug}`} className="wbc__card wbx-blog-card">
+            <Link key={post.slug} href={`/blog/${post.slug}`} className={`wbc__card wbx-blog-card${layout === "featured" && i === 0 ? " is-lead" : ""}`}>
               <span className="wbc__cover">
-                {post.cover_url ? <Img src={post.cover_url} alt={post.title} loading="lazy" className="wbc__img" /> : null}
+                {post.cover_url ? <Img src={post.cover_url} alt={post.title} loading={i < 2 ? "eager" : "lazy"} className="wbc__img" /> : null}
                 {post.category?.name ? <span className="wbc__cat">{post.category.name}</span> : null}
               </span>
               <span className="wbc__body">
-                {showDate && post.published_at ? <small className="wbc__date">{faDate(post.published_at)}</small> : null}
                 <strong className="wbc__name">{post.title}</strong>
                 {showExcerpt && post.excerpt ? <span className="wbc__excerpt">{post.excerpt}</span> : null}
-                <span className="wbc__read">ادامه مطلب<ChevronLeft aria-hidden /></span>
+                {meta(post)}
               </span>
             </Link>
           ) : (

@@ -7,6 +7,7 @@ import { SiteBrandingProvider } from "./site-branding-context"
 import { storefrontShellClass } from "./storefront-skin"
 import { ClassicMobileBottomMenu } from "@/themes/ecommerce-classic/components/ClassicMobileBottomMenu"
 import { VividMotion } from "@/themes/ecommerce-vivid/motion"
+import { STORE_SCHEME_BOOT } from "@/builder/storefront/store-scheme"
 
 type Props = {
   branding: SiteBranding
@@ -34,6 +35,7 @@ export function SiteBrandingShell({ branding, children, themeSlug }: Props) {
         data-font={branding.font}
         data-theme-slug={themeSlug || undefined}
         data-sf-scheme={scheme}
+        suppressHydrationWarning
         className={cn(
           // sf-shell isolates storefront tokens from dashboard html.dark / accent leakage
           "sf-shell flex min-h-svh flex-col bg-background text-foreground",
@@ -41,6 +43,8 @@ export function SiteBrandingShell({ branding, children, themeSlug }: Props) {
           storefrontShellClass(themeSlug),
         )}
       >
+        {/* Visitor's saved light/dark choice, applied before paint (no flash). */}
+        <script dangerouslySetInnerHTML={{ __html: STORE_SCHEME_BOOT }} />
         {styleCss ? <style dangerouslySetInnerHTML={{ __html: styleCss }} /> : null}
         {children}
         {themeSlug === "ecommerce-vivid" ? <VividMotion /> : null}

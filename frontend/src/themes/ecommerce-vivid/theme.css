@@ -223,3 +223,118 @@ html:has(.wb-canvas.sf-skin-vivid) {
 @media (min-width: 992px) {
   .sf-skin-vivid .sfc-pdp__buy { position: sticky; top: 110px; align-self: start; }
 }
+
+/* ======================================================================
+   Round 3: one global type scale for every store widget (vivid skin).
+   ====================================================================== */
+.sf-shell.sf-skin-vivid {
+  --wb-fs-body: clamp(1rem, 0.97rem + 0.15vw, 1.0625rem);
+  --wb-fs-small: 0.9375rem;
+  --wb-fs-caption: 0.8125rem;
+  --wb-fs-button: 1rem;
+  --wb-fs-h1: clamp(1.875rem, 1.45rem + 1.8vw, 2.75rem);
+  --wb-fs-h2: clamp(1.5rem, 1.25rem + 1vw, 2.125rem);
+  --wb-fs-h3: clamp(1.25rem, 1.15rem + 0.45vw, 1.5rem);
+  --wb-fs-h4: 1.125rem;
+  font-size: var(--wb-fs-body);
+}
+.sf-skin-vivid .wb-site,
+.sf-skin-vivid .sf-main { font-size: var(--wb-fs-body); line-height: 1.9; }
+
+/* Store widgets: Tailwind size utilities map onto the scale, so body text is the same everywhere. */
+.sf-skin-vivid :is(.sf-store-header, .sfc-pdp, .sf-product-card, .sf-cart-layout, .wsc, .wbc, footer, .sf-archive, .wb-variant, .wic, .wsx-drawer, .wsx-bar) :is(.text-\[10px\], .text-\[11px\], .text-\[12px\], .text-xs) { font-size: var(--wb-fs-caption); }
+.sf-skin-vivid :is(.sf-store-header, .sfc-pdp, .sf-product-card, .sf-cart-layout, .wsc, .wbc, footer, .sf-archive, .wb-variant, .wic, .wsx-drawer) :is(.text-\[13px\], .text-sm) { font-size: var(--wb-fs-small); }
+.sf-skin-vivid :is(.sf-store-header, .sfc-pdp, .sf-cart-layout, .wsc, footer, .sf-archive) :is(.text-base, .text-lg) { font-size: var(--wb-fs-body); }
+.sf-skin-vivid .sf-store-header :is(.text-xl, .text-2xl) { font-size: var(--wb-fs-h4); }
+.sf-skin-vivid .sf-store-header nav a { font-size: var(--wb-fs-small); }
+.sf-skin-vivid :is(button, .wsc-btn, .sfc-btn, [class*="sfc-buy"] button) { font-size: var(--wb-fs-button); }
+.sf-skin-vivid .sf-product-card :is(h2, h3) { font-size: var(--wb-fs-body); line-height: 1.7; }
+
+/* Classic product page (product-detail layout=classic) on vivid: no tiny parity sizes. */
+.sf-skin-vivid .sfc-pdp { font-size: var(--wb-fs-body); }
+.sf-skin-vivid .sfc-pdp :is(p, li, dd, dt, label, td, th, small, a, button, input, select, textarea, .sfc-tabs__body, .sfc-tabs__body *):not([class*="price"]):not([class*="title"]):not(h1):not(h2):not(h3) { font-size: max(var(--wb-fs-small), 1em); }
+.sf-skin-vivid .sfc-pdp :is(.sfc-tabs__body, .sfc-pdp__desc) :is(p, li) { font-size: var(--wb-fs-body); line-height: 2; }
+.sf-skin-vivid .sfc-pdp h1 { font-size: var(--wb-fs-h2); line-height: 1.5; }
+.sf-skin-vivid .sfc-pdp :is(h2, .sfc-tabs__title) { font-size: var(--wb-fs-h3); }
+.sf-skin-vivid .sfc-pdp h3 { font-size: var(--wb-fs-h4); }
+.sf-skin-vivid .sfc-price__now { font-size: var(--wb-fs-h3); }
+
+/* Footer, cart, blog: body-size copy. */
+.sf-skin-vivid footer :is(p, li, a) { font-size: var(--wb-fs-small); }
+.sf-skin-vivid .sf-cart-layout :is(p, li, span, a, label) { font-size: max(var(--wb-fs-small), 1em); }
+
+/* ======================================================================
+   Stepped checkout: full container width, 2 columns, readable contrast.
+   ====================================================================== */
+.sf-skin-vivid .wsc {
+  --wsc-text: var(--color-foreground, #1a1214);
+  --wsc-muted: color-mix(in srgb, var(--color-foreground, #1a1214) 72%, transparent);
+  width: 100%; max-width: var(--sfc-container, 1400px); padding: 0; gap: 1.25rem;
+  font-size: var(--wb-fs-body);
+}
+.sf-skin-vivid .wb-col-body:has(.wsc), .sf-skin-vivid [class*="wb-col_"]:has(.wsc) { max-width: none !important; width: 100%; }
+@media (min-width: 960px) {
+  .sf-skin-vivid .wsc-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 1.5rem; }
+  .sf-skin-vivid .wsc-side { position: sticky; top: calc(var(--sf-header-h, 120px) + 1rem); }
+}
+.sf-skin-vivid :is(.wsc-label, .wsc-input, .wsc-option__title, .wsc-check, .wsc-guest, .wsc-flash) { font-size: var(--wb-fs-body); }
+.sf-skin-vivid :is(.wsc-muted, .wsc-option__price, .wsc-err, .wsc-note) { font-size: var(--wb-fs-small); }
+.sf-skin-vivid .wsc-label { font-weight: 800; color: var(--wsc-text); }
+.sf-skin-vivid .wsc-input { min-height: 50px; border-width: 1.5px; border-color: color-mix(in srgb, var(--color-foreground, #1a1214) 18%, transparent); }
+.sf-skin-vivid .wsc-input::placeholder { color: color-mix(in srgb, var(--color-foreground, #1a1214) 50%, transparent); }
+.sf-skin-vivid .wsc-title { font-size: var(--wb-fs-h3); }
+.sf-skin-vivid .wsc-subtitle { font-size: var(--wb-fs-h4); }
+.sf-skin-vivid .wsc-steps :is(li, button, span) { font-size: var(--wb-fs-small); }
+
+/* ======================================================================
+   Header categories mega menu: floats over the page, never pushes content.
+   ====================================================================== */
+.wsx-megahost { position: relative; }
+.wsx-mega {
+  position: absolute; top: 100%; inset-inline: 0; z-index: 80; margin-top: 2px;
+  padding: 20px; border-radius: 0 0 24px 24px; background: var(--color-card, #fff);
+  border: 1px solid var(--color-border, #eadfd8); box-shadow: 0 30px 60px -30px rgba(26, 18, 20, .45);
+  animation: wsx-mega-in .18s ease-out;
+}
+@keyframes wsx-mega-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.wsx-mega__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+.wsx-mega__item { display: grid; gap: 8px; justify-items: center; padding: 10px; border-radius: 18px; text-align: center; transition: background .2s; }
+.wsx-mega__item:hover { background: color-mix(in srgb, var(--color-primary, #e85a71) 10%, transparent); }
+.wsx-mega__img { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 22px; overflow: hidden; background: var(--color-muted, #f3ece6); font-weight: 900; font-size: 1.4rem; color: var(--color-primary, #e85a71); }
+.wsx-mega__img img { width: 100%; height: 100%; object-fit: cover; }
+.wsx-mega__name { font-size: var(--wb-fs-small, .9375rem); font-weight: 800; }
+.wsx-mega__cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--color-border, #eadfd8); }
+@media (prefers-reduced-motion: reduce) { .wsx-mega { animation: none; } }
+.wsx-ph { flex: 1; min-height: 44px; border-radius: 999px; background: var(--color-muted, #f3ece6); }
+
+/* ======================================================================
+   Dark scheme (data-sf-scheme="dark" on the storefront shell; header toggle).
+   ====================================================================== */
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"],
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] :is(.wb-canvas, .wb-site) {
+  --color-background: #141012;
+  --color-foreground: #f4ece8;
+  --color-card: #1e181b;
+  --color-card-foreground: #f4ece8;
+  --color-popover: #1e181b;
+  --color-popover-foreground: #f4ece8;
+  --color-muted: #2a2226;
+  --color-muted-foreground: #bfb1b4;
+  --color-secondary: #2a2226;
+  --color-secondary-foreground: #f4ece8;
+  --color-accent: #2a2226;
+  --color-accent-foreground: #f4ece8;
+  --color-border: #3a3034;
+  --color-input: #3a3034;
+  color-scheme: dark;
+}
+html[data-sf-scheme="dark"], html[data-sf-scheme="dark"] body { background: #141012; }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] { background: #141012; color: #f4ece8; }
+/* Builder sections designed on light backgrounds follow the dark surface. */
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wb-canvas section { background: var(--color-background) !important; }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wb-canvas section :is(h1, h2, h3, h4, h5, h6, .wb-type-body, .wb-type-body *, p, li, blockquote) { color: var(--color-foreground) !important; }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wb-canvas [class*="wb-col_"] { background-color: transparent; }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] :is(.sf-store-header, .wsc-card, .sf-product-card, .wbc__card:not(.is-lead), .wsx-mega, .wsx-drawer__panel) { background-color: var(--color-card) !important; color: var(--color-foreground); }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wbc__card.is-lead .wbc__name { color: #fff !important; }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] :is(input, select, textarea) { background-color: var(--color-muted); color: var(--color-foreground); border-color: var(--color-border); }
+.sf-shell.sf-skin-vivid[data-sf-scheme="dark"] img { filter: brightness(.94); }

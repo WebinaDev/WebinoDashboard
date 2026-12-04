@@ -138,10 +138,10 @@
 .wsx-ig > svg { width: 18px; height: 18px; }
 
 /* ---------- glass bottom access bar ---------- */
-.wsx-bar-spacer { display: none; }
+.wsx-bar-spacer { display: none !important; }
 .wsx-bar { display: none; }
 @media (max-width: 767px) {
-  .wsx-bar-spacer { display: block; height: calc(84px + env(safe-area-inset-bottom)); }
+  .sf-shell:has(.wsx-bar) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   .wsx-bar {
     position: fixed; inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 70;
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: center; height: 66px; padding: 6px;
