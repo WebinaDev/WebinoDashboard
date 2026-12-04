@@ -65,7 +65,7 @@ export function useAuth() {
 }
 
 function persistPreferences(patch: { theme?: ThemeMode; accent?: Accent; locale?: string }) {
-  void api("/api/v1/account/preferences", { method: "PATCH", json: patch }).catch(() => {
+  void api("/api/v1/account/preferences", { method: "PATCH", json: patch, skipAuthRedirect: true }).catch(() => {
     /* offline / unauthenticated — local storage already updated */
   })
 }

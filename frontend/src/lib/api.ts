@@ -5,6 +5,8 @@ import { getApiErrorMessage } from "@/lib/api-helpers"
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ""
 
 export type ApiOptions = RequestInit & {
+  /** Background writes (e.g. theme preference) must not bounce a signed-out visitor to /login. */
+  skipAuthRedirect?: boolean
   json?: unknown
 }
 
@@ -74,8 +76,10 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
 
   let res: Response
   try {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { skipAuthRedirect: _skip, ...init } = opts
     res = await fetch(`${API_BASE}${path}`, {
-      ...opts,
+      ...init,
       headers,
       credentials: "include",
       body:
@@ -94,7 +98,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   const data = await parseJsonResponse(res)
 
   if (!res.ok) {
-    if (res.status === 401) {
+    if (res.status === 401 && !opts.skipAuthRedirect) {
       redirectToLogin()
     }
     const body = data as { message?: string; errors?: Record<string, unknown> } | null

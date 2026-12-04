@@ -66,6 +66,7 @@ export function LocaleThemeToolbar({
     void api("/api/v1/account/preferences", {
       method: "PATCH",
       json: { locale: nextLocale },
+      skipAuthRedirect: true,
     }).catch(() => {})
     router.refresh()
   }

@@ -8,12 +8,14 @@ import { LoginForm } from "@/components/login-04/login-form"
 import { api } from "@/lib/api"
 import type { ClassicThemeSettings } from "@/kernel/theme-types"
 import { ClassicLogin } from "@/themes/ecommerce-classic/components/ClassicLogin"
+import { StoreMinimalLogin } from "@/components/store-login/StoreMinimalLogin"
 
 type PublicTenant = {
   name?: string
   store_display_name?: string | null
   active_theme_slug?: string | null
   branding?: { logo_url?: string | null; appearance?: ClassicThemeSettings | null } | null
+  otp_auth?: { login_enabled?: boolean; length?: number } | null
 }
 
 /** Storefront customers come from shop pages; staff go to the dashboard. */
@@ -27,6 +29,7 @@ export default function LoginPage() {
   const params = useSearchParams()
   const next = params.get("next")
   const [tenant, setTenant] = useState<PublicTenant | null>(null)
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     let cancel = false
@@ -35,9 +38,13 @@ export default function LoginPage() {
         if (cancel) return
         const body = (r && typeof r === "object" && "data" in r ? r.data : r) as PublicTenant
         setTenant(body ?? null)
+        setLoaded(true)
       })
       .catch(() => {
-        if (!cancel) setTenant(null)
+        if (!cancel) {
+          setTenant(null)
+          setLoaded(true)
+        }
       })
     return () => {
       cancel = true
@@ -45,6 +52,23 @@ export default function LoginPage() {
   }, [])
 
   const classic = tenant?.active_theme_slug === "ecommerce-classic" && isStorefrontNext(next)
+
+  // Minimal storefront sign-in: vivid skin, or any store that sets general.login_style = "minimal".
+  const loginStyle = (tenant?.branding?.appearance?.general as { login_style?: string } | undefined)?.login_style
+  const minimal = isStorefrontNext(next) && !classic && (tenant?.active_theme_slug === "ecommerce-vivid" || loginStyle === "minimal")
+  // Storefront visitors: wait for the store look instead of flashing the dashboard form.
+  if (!loaded && isStorefrontNext(next)) return <div className="min-h-svh bg-background" />
+  if (minimal) {
+    return (
+      <StoreMinimalLogin
+        siteName={tenant?.store_display_name || tenant?.name || ""}
+        logo={tenant?.branding?.logo_url || ""}
+        next={next}
+        otpEnabled={tenant?.otp_auth?.login_enabled === true}
+        otpLength={Number(tenant?.otp_auth?.length) || 5}
+      />
+    )
+  }
 
   if (!classic) {
     return (
