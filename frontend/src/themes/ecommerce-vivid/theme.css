@@ -338,3 +338,14 @@ html[data-sf-scheme="dark"], html[data-sf-scheme="dark"] body { background: #141
 .sf-shell.sf-skin-vivid[data-sf-scheme="dark"] .wbc__card.is-lead .wbc__name { color: #fff !important; }
 .sf-shell.sf-skin-vivid[data-sf-scheme="dark"] :is(input, select, textarea) { background-color: var(--color-muted); color: var(--color-foreground); border-color: var(--color-border); }
 .sf-shell.sf-skin-vivid[data-sf-scheme="dark"] img { filter: brightness(.94); }
+
+/* Round 3b: compact card scale so product cards never overflow. */
+.sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) { min-width: 0; overflow: hidden; }
+.sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) * { min-width: 0; overflow-wrap: anywhere; }
+.sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) :is(h2, h3, h4, [class*="title"], [class*="name"]) {
+  font-size: clamp(.875rem, .85rem + .15vw, .9375rem) !important; line-height: 1.7 !important;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) :is([class*="price"], .text-base, .text-lg) { font-size: clamp(.875rem, .85rem + .15vw, .9375rem) !important; font-weight: 800; }
+.sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) :is(.text-xs, .text-sm, .text-\[11px\], .text-\[12px\], .text-\[13px\], small, del, [class*="meta"], [class*="badge"]) { font-size: .75rem !important; }
+.sf-skin-vivid :is(.sf-product-card, .sfc-card, .sfc-product-card) button { font-size: .8125rem; }

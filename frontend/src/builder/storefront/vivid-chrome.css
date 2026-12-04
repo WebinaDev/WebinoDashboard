@@ -220,3 +220,14 @@
 .wsx-hit__body strong, .wsx-hit__body b, .wsx-hit__name { color: var(--wsx-ink); }
 .wsx-hit__body small { color: var(--wsx-muted-fg); }
 .wsx-hit__price, .wsx-hit__body .wsx-price { color: var(--wsx-ink); font-weight: 800; }
+
+/* Round 3b: product sticky buy bar sits above the glass access bar. */
+@media (max-width: 767px) {
+  body:has(.wsx-bar) :is(.sfc-sticky-cta, .sf-sticky-cta, .sfc-sticky-cart, .sf-cart-mobilebar, .wsc-sticky) {
+    bottom: calc(62px + 12px + 10px + env(safe-area-inset-bottom)) !important;
+    z-index: 65;
+  }
+  .sf-shell:has(.wsx-bar):has(.sfc-sticky-cta, .sf-sticky-cta, .sf-cart-mobilebar) {
+    padding-bottom: calc(62px + 12px + 96px + env(safe-area-inset-bottom));
+  }
+}
