@@ -103,7 +103,13 @@ class SiteTypeDemoSeederTest extends TestCase
             'business_type_slug' => 'ecommerce',
             'active_theme_slug' => 'ecommerce-starter',
         ]);
-        $user = User::query()->create([
+        // `role` and `tenant_id` are deliberately NOT in User::$fillable (sensitive
+        // fields must be forced), so `User::query()->create([... 'role' => 'admin'])`
+        // silently drops them: the user ends up with a null role, EnsureStaffRole
+        // rejects the request as STAFF_ONLY, and the test fails for a reason that has
+        // nothing to do with themes. Use the factory, which is what every other suite
+        // here does.
+        $user = User::factory()->create([
             'name' => 'Admin',
             'email' => 'admin-themes@example.com',
             'password' => Hash::make('password'),
