@@ -157,6 +157,8 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     installment_badges?: ClassicThemeLink[]
     /** Best sellers list inside the footer (reference `site-footer__latests`). */
     show_latest_products?: boolean
+    /** Heading for that rail; empty falls back to the built-in label. */
+    latest_products_title?: string
     show_back_to_top?: boolean
     back_to_top_label?: string
     show_developer_credit?: boolean

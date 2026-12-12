@@ -61,6 +61,7 @@ export type ClassicFooterClientProps = {
   payments: { title: string; image: string; href: string }[]
   installmentBadges: { title: string; image: string; href: string }[]
   showLatestProducts: boolean
+  latestProductsTitle: string
   showBackToTop: boolean
   backToTopLabel: string
   showDeveloperCredit: boolean
@@ -116,10 +117,11 @@ export function ClassicFooterClient(props: ClassicFooterClientProps) {
           ))}
         </div>
 
-        {/* 2 — best sellers / recently viewed */}
+        {/* 2 — best sellers / recently viewed. The heading is a Theme Setting; the
+            literal below is only a fallback for a site that never opened it. */}
         {props.showLatestProducts && catalog.products.length ? (
-          <section className="sc-footer__latest" aria-label="پرفروش ترین محصولات">
-            <h3 className="sc-footer__title">پرفروش ترین محصولات</h3>
+          <section className="sc-footer__latest" aria-label={props.latestProductsTitle || "پرفروش ترین محصولات"}>
+            <h3 className="sc-footer__title">{props.latestProductsTitle || "پرفروش ترین محصولات"}</h3>
             <ul>
               {catalog.products.slice(0, 5).map((product) => (
                 <li key={product.slug}>

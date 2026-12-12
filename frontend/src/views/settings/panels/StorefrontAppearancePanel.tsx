@@ -711,6 +711,16 @@ export function StorefrontAppearancePanel() {
           <Card>
             <CardContent className="grid max-w-2xl gap-3 pt-6">
               <p className="text-muted-foreground text-sm leading-6">{t("copyright_fixed_hint")}</p>
+              <FieldSwitch
+                label={t("show_latest_products")}
+                checked={footer.show_latest_products !== false}
+                onChange={(v) => setSection("footer", { show_latest_products: v })}
+              />
+              <FieldText
+                label={t("latest_products_title")}
+                value={String(footer.latest_products_title ?? "")}
+                onChange={(v) => setSection("footer", { latest_products_title: v })}
+              />
               <FieldText
                 label={t("copyright_years")}
                 value={String(footer.copyright_years ?? "")}

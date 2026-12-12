@@ -90,6 +90,7 @@ export async function ClassicFooter({
         href: String(b.href ?? ""),
       }))}
       showLatestProducts={footer.show_latest_products !== false}
+      latestProductsTitle={footer.latest_products_title || ""}
       showBackToTop={footer.show_back_to_top !== false}
       backToTopLabel={String(footer.back_to_top_label ?? "").trim() || "برگشت به بالا"}
       showDeveloperCredit={footer.show_developer_credit !== false}
