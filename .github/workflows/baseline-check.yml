@@ -1,5 +1,7 @@
 name: baseline-check
 on:
+  push:
+    paths: [".github/workflows/baseline-check.yml"]
   workflow_dispatch:
 jobs:
   baseline:
