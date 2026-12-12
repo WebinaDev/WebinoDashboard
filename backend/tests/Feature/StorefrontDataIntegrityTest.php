@@ -134,6 +134,23 @@ class StorefrontDataIntegrityTest extends TestCase
             ->assertJsonPath('data.items.0.slides.1.duration', 8);
     }
 
+    public function test_story_product_must_belong_to_the_same_tenant(): void
+    {
+        $admin = User::factory()->create(['tenant_id' => $this->tenant->id, 'role' => 'admin']);
+        $this->actingAs($admin, 'sanctum');
+        $product = $this->product();
+        $foreignProduct = $this->product(['tenant_id' => $this->createTenant()->id]);
+        $payload = ['title' => 'Story', 'media_url' => 'https://cdn.test/story.webp'];
+
+        $this->postJson('/api/v1/shop/product-stories', $payload + ['product_id' => $foreignProduct->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('product_id');
+        $storyId = $this->postJson('/api/v1/shop/product-stories', $payload + ['product_id' => $product->id])
+            ->assertCreated()->json('data.id');
+        $this->patchJson('/api/v1/shop/product-stories/'.$storyId, $payload + ['product_id' => $foreignProduct->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('product_id');
+        $this->assertDatabaseHas('product_stories', ['id' => $storyId, 'product_id' => $product->id]);
+    }
+
     public function test_return_notice_inherits_from_parent_category(): void
     {
         $parent = Category::query()->create(['tenant_id' => $this->tenant->id, 'name' => 'آرایشی', 'slug' => 'beauty', 'meta' => ['return_notice' => 'پلمب باز نشود']]);

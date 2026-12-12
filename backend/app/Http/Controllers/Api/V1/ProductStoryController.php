@@ -93,7 +93,7 @@ class ProductStoryController extends Controller
             'slides.*.media_type' => ['nullable', 'string', Rule::in(['image', 'video'])],
             'slides.*.duration' => ['nullable', 'integer', 'min:2', 'max:60'],
             'slides.*.link_url' => ['nullable', 'string', 'max:500'],
-            'product_id' => ['nullable', 'integer'],
+            'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('tenant_id', (int) $request->user()->tenant_id)],
             'link_url' => ['nullable', 'string', 'max:500'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'is_active' => ['nullable', 'boolean'],

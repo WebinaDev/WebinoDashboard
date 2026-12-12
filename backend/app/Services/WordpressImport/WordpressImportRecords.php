@@ -551,6 +551,18 @@ final class WordpressImportRecords
         if ($title === '' || $mediaUrl === '') {
             throw new InvalidArgumentException('Story needs a title and media_url.');
         }
+        $slides = null;
+        if (array_key_exists('slides', $payload)) {
+            $validated = \Illuminate\Support\Facades\Validator::make($payload, [
+                'slides' => ['nullable', 'array', 'max:10'],
+                'slides.*' => ['array:media_url,media_type,duration,link_url'],
+                'slides.*.media_url' => ['required', 'string', 'max:500'],
+                'slides.*.media_type' => ['nullable', 'in:image,video'],
+                'slides.*.duration' => ['nullable', 'integer', 'min:2', 'max:60'],
+                'slides.*.link_url' => ['nullable', 'string', 'max:500'],
+            ])->validate();
+            $slides = $validated['slides'];
+        }
         $link = $ctx->find('stories', $externalId);
         $row = $link ? ProductStory::query()->where('tenant_id', $ctx->tenantId())->find($link->local_id) : null;
         if ($ctx->dryRun()) {
@@ -590,6 +602,9 @@ final class WordpressImportRecords
             'starts_at' => $ctx->mapper->date($payload['starts_at'] ?? null),
             'ends_at' => $ctx->mapper->date($payload['ends_at'] ?? null),
         ]);
+        if (array_key_exists('slides', $payload)) {
+            $row->slides = $slides;
+        }
         $row->save();
         $ctx->link('stories', $externalId, ProductStory::class, (int) $row->id, $this->guid($payload));
 

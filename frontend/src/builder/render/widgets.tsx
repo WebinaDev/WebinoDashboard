@@ -253,6 +253,8 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
         <ClassicHero
           slidesText={widget.props.slides}
           imageOnly={propBool(widget.props, "imageOnly", false)}
+          autoplay={propBool(widget.props, "autoplay", true)}
+          sliderInterval={propNum(widget.props, "sliderInterval", 6)}
           variant={propStr(widget.props, "variant", "")}
           eyebrow={propStr(widget.props, "eyebrow", "")}
         />
@@ -274,6 +276,7 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
         <ClassicStoryStrip
           title={propStr(widget.props, "title", "")}
           limit={propNum(widget.props, "limit", 0)}
+          showCoverFrame={propBool(widget.props, "showCoverFrame", true)}
           {...(propStr(widget.props, "variant", "") === "poetry" ? ({ variant: "poetry" } as Record<string, unknown>) : {})}
           {...(propStr(widget.props, "layout", "") === "carousel" || propStr(widget.props, "layout", "") === "rings"
             ? ({ layout: propStr(widget.props, "layout", "") } as Record<string, unknown>)

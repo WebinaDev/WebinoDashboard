@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\OrderReturn;
 use App\Models\Product;
 use App\Models\ProductReview;
+use App\Models\ProductStory;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
 use App\Models\User;
@@ -30,6 +31,32 @@ use Tests\TestCase;
 class WordpressImportTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_story_import_preserves_slides_and_keeps_them_when_reimport_omits_slides(): void
+    {
+        [$admin] = $this->operator();
+        $this->actingAs($admin, 'sanctum');
+        $jobId = $this->postJson('/api/v1/import/wordpress/start', [
+            'source_url' => 'https://example.com',
+            'currency' => 'IRR',
+            'download_media' => false,
+        ])->assertCreated()->json('data.id');
+        $slides = [
+            ['media_url' => 'https://example.com/one.webp', 'media_type' => 'image', 'duration' => 4],
+            ['media_url' => 'https://example.com/two.webm', 'media_type' => 'video', 'duration' => 8, 'link_url' => '/product/test'],
+        ];
+        $story = ['source_id' => 'story-1', 'title' => 'Story', 'media_url' => 'https://example.com/cover.webp'];
+        $this->postJson('/api/v1/import/wordpress/jobs/'.$jobId.'/upload', ['stories' => [$story + ['slides' => $slides]]])->assertOk();
+        $this->postJson('/api/v1/import/wordpress/jobs/'.$jobId.'/run', ['limit' => 50])->assertOk()->assertJsonPath('data.progress.totals.failed', 0);
+        $this->assertSame($slides, ProductStory::query()->where('tenant_id', $admin->tenant_id)->firstOrFail()->slides);
+        $this->postJson('/api/v1/import/wordpress/jobs/'.$jobId.'/upload', ['stories' => [$story]])->assertOk();
+        $this->postJson('/api/v1/import/wordpress/jobs/'.$jobId.'/run', ['limit' => 50])->assertOk()->assertJsonPath('data.progress.totals.failed', 0);
+        $this->assertSame($slides, ProductStory::query()->where('tenant_id', $admin->tenant_id)->firstOrFail()->slides);
+        $invalid = [['media_url' => 'https://example.com/invalid.webp', 'duration' => 61]];
+        $this->postJson('/api/v1/import/wordpress/jobs/'.$jobId.'/upload', ['stories' => [$story + ['slides' => $invalid]]])->assertOk();
+        $this->postJson('/api/v1/import/wordpress/jobs/'.$jobId.'/run', ['limit' => 50])->assertOk()->assertJsonPath('data.progress.totals.failed', 1);
+        $this->assertSame($slides, ProductStory::query()->where('tenant_id', $admin->tenant_id)->firstOrFail()->slides);
+    }
 
     public function test_sample_fixture_imports_catalog_content_orders_and_is_idempotent(): void
     {

@@ -17,6 +17,8 @@ final class ModuleRegistry
 
     public function syncCatalog(): void
     {
+        $this->ensureCatalogWritable();
+
         foreach ($this->discovery->discover() as $manifest) {
             DashboardModule::query()->updateOrCreate(
                 ['slug' => $manifest->slug],
@@ -52,6 +54,8 @@ final class ModuleRegistry
 
     public function syncSiteTypes(): void
     {
+        $this->ensureCatalogWritable();
+
         foreach (SiteTypeProfiles::all() as $slug => $profile) {
             SiteType::query()->updateOrCreate(
                 ['slug' => $slug],
@@ -88,6 +92,10 @@ final class ModuleRegistry
      */
     public function bootIfChanged(): void
     {
+        if (config('webino_runtime.catalog_read_only')) {
+            return;
+        }
+
         $fingerprint = $this->catalogFingerprint();
         if (Cache::get(self::FINGERPRINT_KEY) === $fingerprint) {
             return;
@@ -109,11 +117,20 @@ final class ModuleRegistry
 
     public function boot(): void
     {
+        $this->ensureCatalogWritable();
+
         $this->syncCatalog();
         $this->syncSiteTypes();
         Cache::forget('kernel:site_types');
         Cache::forget('kernel:registry');
         Cache::put(self::FINGERPRINT_KEY, $this->catalogFingerprint(), now()->addDay());
+    }
+
+    private function ensureCatalogWritable(): void
+    {
+        if (config('webino_runtime.catalog_read_only')) {
+            throw new \RuntimeException(__('production.catalog_read_only'));
+        }
     }
 
     /** @return array<string, mixed> */

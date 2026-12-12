@@ -20,7 +20,7 @@ import { NavDrawerList, NavHeaderItem, NavItemLink, NavMegaPanel } from "./Class
 import { categoryHref } from "@/kernel/store-slug-href"
 import { setServerQty, useServerCart } from "@/builder/storefront/actions"
 import { quietApi } from "@/builder/storefront/session"
-import { useCatalog } from "@/builder/storefront/use-catalog"
+import { fetchCatalogPayload, useCatalog } from "@/builder/storefront/use-catalog"
 
 import {
   IconBag,
@@ -391,13 +391,16 @@ function pushSearchHistory(term: string) {
   const cleaned = term.trim()
   if (!cleaned || typeof window === "undefined") return
   const next = [cleaned, ...readSearchHistory().filter((s) => s !== cleaned)].slice(0, 8)
-  window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next))
+  try {
+    window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next))
+  } catch {
+    return
+  }
 }
 
 function LiveSearch({
   query,
   setQuery,
-  products,
   onSubmit,
   placeholder,
   ajax,
@@ -412,7 +415,6 @@ function LiveSearch({
 }: {
   query: string
   setQuery: (v: string) => void
-  products: ShopProduct[]
   onSubmit: (override?: string) => void
   placeholder?: string
   ajax?: boolean
@@ -430,27 +432,37 @@ function LiveSearch({
   const [listening, setListening] = useState(false)
   const [voiceNote, setVoiceNote] = useState("")
   const [history, setHistory] = useState<string[]>([])
+  const [hits, setHits] = useState<ShopProduct[]>([])
+  const [searching, setSearching] = useState(false)
   const [isNarrow, setIsNarrow] = useState(false)
   const wrap = useRef<HTMLFormElement>(null)
   const recognitionRef = useRef<{ stop: () => void; abort: () => void } | null>(null)
   const q = query.trim().toLowerCase()
   const ajaxActive = Boolean(ajax) && (!isNarrow || ajaxMobile !== false)
-  const hits = useMemo(() => {
-    if (!ajaxActive || q.length < 1) return []
-    return products
-      .filter((p) => {
-        const name = p.name.toLowerCase()
-        if (titleOnly) return name.includes(q)
-        const sku = String((p as { sku?: string }).sku ?? "").toLowerCase()
-        return (
-          name.includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q) ||
-          (searchSku && sku.includes(q))
-        )
+  useEffect(() => {
+    if (!open || !ajaxActive || !q) {
+      setHits([])
+      setSearching(false)
+      return
+    }
+    let cancelled = false
+    setHits([])
+    setSearching(true)
+    const timeout = window.setTimeout(() => {
+      const params = new URLSearchParams({ q: q.slice(0, 150), per_page: "6", page: "1", search_scope: "header" })
+      if (searchSku) params.set("search_sku", "1")
+      if (titleOnly) params.set("search_title_only", "1")
+      void fetchCatalogPayload(params.toString()).then((payload) => {
+        if (cancelled) return
+        setHits(payload?.items ?? [])
+        setSearching(false)
       })
-      .slice(0, 6)
-  }, [products, q, ajaxActive, searchSku, titleOnly])
+    }, 250)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timeout)
+    }
+  }, [open, ajaxActive, q, searchSku, titleOnly])
 
   const popular = useMemo(
     () => (popularKeywords ?? []).map((k) => k.trim()).filter(Boolean).slice(0, 12),
@@ -664,7 +676,9 @@ function LiveSearch({
       ) : null}
       {showHits ? (
         <div className="sfc-search__suggest" role="listbox">
-          {hits.length ? (
+          {searching ? (
+            <p className="sfc-search__empty-note" role="status">{tx("header.loading")}</p>
+          ) : hits.length ? (
             hits.map((p) => (
               <Link
                 key={p.slug}
@@ -911,7 +925,6 @@ export function ClassicHeader({
               <LiveSearch
                 query={query}
                 setQuery={setQuery}
-                products={catalog.products}
                 onSubmit={submit}
                 placeholder={headerCfg.search_placeholder}
                 ajax={headerCfg.ajax_search !== false}

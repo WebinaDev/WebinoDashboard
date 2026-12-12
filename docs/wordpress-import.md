@@ -85,6 +85,7 @@ Schema header `X-Webino-Import-Schema: webino.wordpress.import.v1` is optional. 
 | `elementor_templates` (`elementor`, `theme_builder`) | Header and footer drafts. Other template types become draft CMS pages so they open in `/dashboard/builder`. |
 | `orders` | Line items plus shipping, coupon, fee, and refund lines, and order notes. |
 | `reviews` (`comments`, `product_reviews`) | `product_source_id`, `rating`, `content`. Status `1` is approved. |
+| `stories` (`story`, `product_stories`) | Story cover, product link, availability dates, and up to ten `slides` with `media_url`, `media_type`, `duration`, and `link_url`. Re-imports that omit `slides` preserve existing slides. |
 | `menus` | Flat links in the header or footer **draft**, plus the real tree in CMS menu settings. Not auto-published. |
 | `redirects` (`seo_redirects`) | Rank Math / Yoast `from`, `to`, `code`. `source` is the provider name, not the path. Inactive rows are queued. |
 | `permalinks` | Old path to the Webino product, page, or post path. Explicit redirects win on the same path. |

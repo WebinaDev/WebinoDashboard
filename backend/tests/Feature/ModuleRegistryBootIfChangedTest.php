@@ -12,6 +12,28 @@ class ModuleRegistryBootIfChangedTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_read_only_catalog_does_not_change_the_database(): void
+    {
+        config(['webino_runtime.catalog_read_only' => true]);
+        $registry = app(ModuleRegistry::class);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $registry->bootIfChanged();
+        $this->assertCount(0, DB::getQueryLog());
+
+        foreach (['boot', 'syncCatalog', 'syncSiteTypes'] as $method) {
+            try {
+                $registry->{$method}();
+                $this->fail("{$method} must reject a read-only catalog.");
+            } catch (\RuntimeException $exception) {
+                $this->assertSame(__('production.catalog_read_only'), $exception->getMessage());
+            }
+        }
+
+        $this->assertCount(0, DB::getQueryLog());
+    }
+
     public function test_syncs_once_then_skips_until_fingerprint_changes(): void
     {
         $registry = app(ModuleRegistry::class);

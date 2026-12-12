@@ -1,6 +1,8 @@
 /** Map active theme slug → shell classes for storefront visual differentiation. */
 export function storefrontShellClass(themeSlug?: string | null): string {
   switch (themeSlug) {
+    case "ecommerce-vivid":
+      return "sf-shell sf-skin-vivid"
     case "ecommerce-classic":
       return "sf-shell sf-classic sf-skin-classic"
     case "ecommerce-default":
@@ -16,6 +18,8 @@ export function storefrontShellClass(themeSlug?: string | null): string {
 
 export function storefrontThemeClass(themeSlug?: string | null): string {
   switch (themeSlug) {
+    case "ecommerce-vivid":
+      return "sf-skin-vivid"
     case "ecommerce-classic":
       return "sf-classic sf-skin-classic"
     case "ecommerce-default":

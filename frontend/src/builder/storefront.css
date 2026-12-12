@@ -1,3 +1,29 @@
+.sf-blog-slider {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(15rem, 19rem);
+  gap: 1rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-block: 0.25rem 0.75rem;
+  scroll-snap-type: x mandatory;
+}
+
+.sf-blog-slide {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1.25rem;
+  background: var(--color-card);
+  color: var(--color-card-foreground);
+  scroll-snap-align: start;
+}
+
+.sf-blog-slide:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
 .sf-classic {
   background: var(--color-background);
   color: var(--color-foreground);

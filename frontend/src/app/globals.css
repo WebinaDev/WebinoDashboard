@@ -6,6 +6,7 @@
 @import "../builder/storefront.css";
 @import "../themes/ecommerce-classic/classic-theme.css";
 @import "../themes/storefront-skins.css";
+@import "../themes/ecommerce-vivid/theme.css";
 @import "../themes/ecommerce-classic/parity.css";
 
 /* next/font registers a hashed family (e.g. "yekanBakh"); pin --font-yekan to the literal self-hosted face. html:root beats the next/font class. */

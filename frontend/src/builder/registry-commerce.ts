@@ -22,6 +22,8 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
         { value: "cinematic", label: "پنل سینمایی" },
       ] },
       { kind: "switch", key: "imageOnly", label: "فقط عکس" },
+      { kind: "switch", key: "autoplay", label: "پخش خودکار", panel: "settings" },
+      { kind: "number", key: "sliderInterval", label: "فاصله پخش خودکار (ثانیه)", min: 2, max: 30, panel: "settings" },
       { kind: "repeater", key: "slides", label: "اسلایدها", fields: [
         { key: "title", label: "عنوان", kind: "text" },
         { key: "kicker", label: "برچسب", kind: "text" },
@@ -32,7 +34,7 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
         { key: "mobileImage", label: "عکس موبایل", kind: "media" },
       ] },
     ],
-    create: () => node("hero-slider", { imageOnly: false, slides: "", variant: "overlay" }),
+    create: () => node("hero-slider", { imageOnly: false, slides: "", variant: "overlay", autoplay: true, sliderInterval: 6 }),
   },
   {
     type: "category-grid",
@@ -375,11 +377,12 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
     fields: [
       { kind: "text", key: "title", label: "عنوان" },
       { kind: "number", key: "limit", label: "تعداد (۰ = پیش‌فرض)", min: 0, max: 48, panel: "settings" },
+      { kind: "switch", key: "showCoverFrame", label: "نمایش کاور در پخش استوری", panel: "settings" },
       { kind: "select", key: "variant", label: "پالت", options: [{ value: "", label: "فروشگاهی" }, { value: "poetry", label: "شعر (زرشکی/طلایی)" }], panel: "design" },
       { kind: "select", key: "layout", label: "نمایش", options: [{ value: "rings", label: "حلقه‌های دایره‌ای" }, { value: "carousel", label: "کروسل کارت (مثل محصولات)" }], panel: "design" },
       { kind: "select", key: "tone", label: "زمینه", options: [{ value: "", label: "پیش‌فرض" }, { value: "glass", label: "شیشه‌ای" }], panel: "design" },
     ],
-    create: () => node("story-strip", { title: "هایلایت‌ها", variant: "", layout: "rings" }),
+    create: () => node("story-strip", { title: "هایلایت‌ها", variant: "", layout: "rings", showCoverFrame: true }),
   },
   {
     type: "category-tiles",

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-labelledby="title">
+  <title id="title">Vivid storefront theme preview</title>
+  <rect width="640" height="400" rx="24" fill="#fffaf3"/>
+  <rect x="28" y="24" width="584" height="36" rx="12" fill="#30233b"/>
+  <rect x="28" y="76" width="584" height="180" rx="24" fill="#ffd9d8"/>
+  <circle cx="160" cy="166" r="66" fill="#e5d4f7"/>
+  <path d="M302 122h210v20H302zm0 36h160v14H302z" fill="#30233b"/>
+  <rect x="302" y="190" width="112" height="30" rx="15" fill="#ff784f"/>
+  <rect x="28" y="280" width="132" height="92" rx="18" fill="#d4edc7"/>
+  <rect x="178" y="280" width="132" height="92" rx="18" fill="#e5d4f7"/>
+  <rect x="328" y="280" width="132" height="92" rx="18" fill="#ffd9d8"/>
+  <rect x="478" y="280" width="134" height="92" rx="18" fill="#ffe6bb"/>
+</svg>

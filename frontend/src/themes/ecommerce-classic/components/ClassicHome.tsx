@@ -25,6 +25,8 @@ import { ClassicProductCard } from "./ClassicProductCard"
 import { ClassicCarousel } from "./ClassicCarousel"
 import { ClassicAmount, ClassicSectionHead, readCategoryVisits, useDigits } from "./parts"
 import { useClassicText } from "../lib/texts"
+import { storyFrames, type StorySlide } from "../lib/story-frames"
+import { heroAutoplayDelay } from "../lib/hero-timing"
 import { imageSrcSet, imageUrl, optImg, originalUrl } from "@/lib/image-url"
 
 function imageForCategory(
@@ -80,13 +82,6 @@ type Story = {
   slides?: StorySlide[]
 }
 
-type StorySlide = { url: string; type: "image" | "video"; duration?: number }
-
-function storyFrames(story: Story): StorySlide[] {
-  const cover: StorySlide[] = story.image ? [{ url: story.image, type: story.mediaType === "video" ? "video" : "image" }] : []
-  return [...cover, ...(story.slides ?? [])]
-}
-
 const STORY_DURATION_MS = 5500
 const STORY_SEEN_KEY = "wb_story_seen"
 
@@ -114,24 +109,28 @@ function ClassicStoryViewer({
   index,
   onClose,
   onIndex,
+  showCoverFrame,
 }: {
   stories: Story[]
   index: number
   onClose: () => void
   onIndex: (i: number) => void
+  showCoverFrame: boolean
 }) {
   const tx = useClassicText()
   const story = stories[index]
   const [progress, setProgress] = useState(0)
+  const progressRef = useRef(0)
   const [paused, setPaused] = useState(false)
   const [frame, setFrame] = useState(0)
   const digits = useDigits()
-  const frames = story ? storyFrames(story) : []
+  const frames = story ? storyFrames(story, showCoverFrame) : []
   const current = frames[frame] ?? null
+  const currentHref = current?.href || story?.href
 
   const go = useCallback(
     (dir: 1 | -1) => {
-      const frameCount = story ? storyFrames(story).length : 0
+      const frameCount = story ? storyFrames(story, showCoverFrame).length : 0
       const nextFrame = frame + dir
       if (nextFrame >= 0 && nextFrame < frameCount) {
         setFrame(nextFrame)
@@ -144,7 +143,7 @@ function ClassicStoryViewer({
       }
       onIndex(next)
     },
-    [frame, index, onClose, onIndex, stories.length, story],
+    [frame, index, onClose, onIndex, showCoverFrame, stories.length, story],
   )
 
   useEffect(() => {
@@ -152,6 +151,7 @@ function ClassicStoryViewer({
   }, [story?.id])
 
   useEffect(() => {
+    progressRef.current = 0
     setProgress(0)
   }, [frame, story?.id])
 
@@ -165,11 +165,12 @@ function ClassicStoryViewer({
 
   useEffect(() => {
     if (!story || paused || current?.type === "video") return
-    const started = performance.now()
     const duration = current?.duration ? current.duration * 1000 : STORY_DURATION_MS
+    const started = performance.now() - progressRef.current * duration
     let raf = 0
     const tick = (now: number) => {
       const ratio = Math.min(1, (now - started) / duration)
+      progressRef.current = ratio
       setProgress(ratio)
       if (ratio >= 1) go(1)
       else raf = requestAnimationFrame(tick)
@@ -194,7 +195,7 @@ function ClassicStoryViewer({
 
   return (
     <div className="sfc-story-viewer" role="dialog" aria-modal="true" aria-label={story.title}>
-      <button type="button" className="sfc-story-viewer__scrim" aria-label="بستن" onClick={onClose} />
+      <button type="button" className="sfc-story-viewer__scrim" aria-label={tx("home.story_close")} onClick={onClose} />
       <div
         className="sfc-story-viewer__frame"
         onPointerDown={() => setPaused(true)}
@@ -218,7 +219,7 @@ function ClassicStoryViewer({
             </span>
             <strong>{story.title}</strong>
           </div>
-          <button type="button" className="sfc-story-viewer__close" aria-label="بستن" onClick={onClose}>
+          <button type="button" className="sfc-story-viewer__close" aria-label={tx("home.story_close")} onClick={onClose}>
             ×
           </button>
         </div>
@@ -248,17 +249,19 @@ function ClassicStoryViewer({
             <div className="sfc-story-viewer__ph">{story.title}</div>
           )}
         </div>
-        <button type="button" className="sfc-story-viewer__hit sfc-story-viewer__hit--prev" aria-label="قبلی" onClick={() => go(-1)} />
-        <button type="button" className="sfc-story-viewer__hit sfc-story-viewer__hit--next" aria-label="بعدی" onClick={() => go(1)} />
-        {story.href ? (
+        <button type="button" className="sfc-story-viewer__hit sfc-story-viewer__hit--prev" aria-label={tx("home.story_previous")} onClick={() => go(-1)} />
+        <button type="button" className="sfc-story-viewer__hit sfc-story-viewer__hit--next" aria-label={tx("home.story_next")} onClick={() => go(1)} />
+        {currentHref ? (
           <div className="sfc-story-viewer__cta">
-            {typeof story.productPrice === "number" ? (
+            {!current?.href && typeof story.productPrice === "number" ? (
               <span className="sfc-story-viewer__price">
                 <ClassicAmount value={story.productPrice} />
               </span>
             ) : null}
-            <Link href={story.href} className="sfc-story-viewer__btn" onClick={onClose}>
-              {story.productName
+            <Link href={currentHref} className="sfc-story-viewer__btn" onClick={onClose}>
+              {current?.href
+                ? tx("home.story_view")
+                : story.productName
                 ? `${tx("home.story_view_product").split(" ")[0]} ${story.productName}`
                 : story.productSlug
                   ? tx("home.story_view_product")
@@ -287,6 +290,7 @@ export function ClassicStoryStrip({
   limit,
   variant,
   layout,
+  showCoverFrame = true,
 }: {
   title?: string
   limit?: number
@@ -294,6 +298,7 @@ export function ClassicStoryStrip({
   variant?: "poetry"
   /** rings = Instagram circles (shop default); carousel = rectangular cards like products (magazine/poetry default). */
   layout?: "rings" | "carousel"
+  showCoverFrame?: boolean
 }) {
   const tx = useClassicText()
   const theme = useClassicThemeSettings()
@@ -323,7 +328,7 @@ export function ClassicStoryStrip({
               link_url?: string | null
               product_id?: number | null
               product_slug?: string | null
-              slides?: Array<{ media_url?: string; media_type?: string; duration?: number | null }> | null
+              slides?: Array<{ media_url?: string; media_type?: string; duration?: number | null; link_url?: string | null }> | null
             }) => ({
               id: String(item.id),
               title: item.title,
@@ -335,6 +340,7 @@ export function ClassicStoryStrip({
                   url: String(slide.media_url),
                   type: (slide.media_type === "video" ? "video" : "image") as "image" | "video",
                   duration: typeof slide.duration === "number" ? slide.duration : undefined,
+                  href: typeof slide.link_url === "string" ? slide.link_url : undefined,
                 })),
               href:
                 item.link_url ||
@@ -461,6 +467,7 @@ export function ClassicStoryStrip({
         <ClassicStoryViewer
           stories={stories}
           index={viewer}
+          showCoverFrame={showCoverFrame}
           onClose={() => {
             setSeen(readSeen())
             setViewer(null)
@@ -538,10 +545,14 @@ export function ClassicCinematicHero({
   slidesText,
   eyebrow,
   height,
+  autoplay = true,
+  sliderInterval = 7,
 }: {
   slidesText?: unknown
   eyebrow?: string
   height?: number
+  autoplay?: boolean
+  sliderInterval?: number
 }) {
   const tx = useClassicText()
   const digits = useDigits()
@@ -563,12 +574,11 @@ export function ClassicCinematicHero({
   const go = useCallback((next: number) => setIndex(((next % count) + count) % count), [count])
 
   useEffect(() => {
-    if (count < 2 || paused) return
-    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    if (reduce) return
-    const timer = window.setInterval(() => setIndex((i) => (i + 1) % count), 7000)
+    const delay = heroAutoplayDelay(count, paused, autoplay, Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches), sliderInterval)
+    if (delay === null) return
+    const timer = window.setInterval(() => { if (!document.hidden) setIndex((i) => (i + 1) % count) }, delay)
     return () => window.clearInterval(timer)
-  }, [count, paused])
+  }, [autoplay, count, paused, sliderInterval])
 
   return (
     <section
@@ -657,12 +667,16 @@ export function ClassicHero({
   imageOnly = false,
   variant,
   eyebrow,
+  autoplay = true,
+  sliderInterval = 6,
 }: {
   slidesText?: unknown
   height?: number
   imageOnly?: boolean
   variant?: string
   eyebrow?: string
+  autoplay?: boolean
+  sliderInterval?: number
 }) {
   // Hooks must run before any early return (rules-of-hooks), so slides are derived first.
   const tx = useClassicText()
@@ -679,18 +693,20 @@ export function ClassicHero({
     ? parsed
     : HERO_DEFAULTS.map((s) => ({ ...s, image: "", cta: "", mobileImage: "" }))
   const [index, setIndex] = useState(0)
+  const [paused, setPaused] = useState(false)
   const count = slides.length
   useEffect(() => {
-    if (count < 2) return
-    const timer = window.setInterval(() => setIndex((i) => (i + 1) % count), 6000)
+    const delay = heroAutoplayDelay(count, paused, autoplay, Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches), sliderInterval)
+    if (delay === null) return
+    const timer = window.setInterval(() => { if (!document.hidden) setIndex((i) => (i + 1) % count) }, delay)
     return () => window.clearInterval(timer)
-  }, [count])
+  }, [autoplay, count, paused, sliderInterval])
   if (variant === "cinematic" && !imageOnly) {
-    return <ClassicCinematicHero slidesText={slidesText} eyebrow={eyebrow} height={height} />
+    return <ClassicCinematicHero slidesText={slidesText} eyebrow={eyebrow} height={height} autoplay={autoplay} sliderInterval={sliderInterval} />
   }
   const slide = slides[index] ?? slides[0]
   return (
-    <section className={`sfc-hero${imageOnly ? " sfc-hero--image-only" : ""}`} style={height ? { minHeight: height } : undefined}>
+    <section className={`sfc-hero${imageOnly ? " sfc-hero--image-only" : ""}`} style={height ? { minHeight: height } : undefined} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false) }}>
       <div className="sfc-hero__frame">
         {slides.map((s, i) => {
           const autoImageOnly = !s.title.trim() && !s.sub.trim() && !s.cta.trim()

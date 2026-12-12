@@ -68,9 +68,27 @@ class PublicCatalogController extends Controller
         }
 
         if ($q !== '') {
-            $productsQuery->where(function ($builder) use ($q) {
-                $builder->where('name', 'like', "%{$q}%")
-                    ->orWhere('description', 'like', "%{$q}%");
+            $headerSearch = $request->query('search_scope') === 'header';
+            $titleOnly = $headerSearch && $request->boolean('search_title_only');
+            $searchSku = $headerSearch && $request->boolean('search_sku') && ! $titleOnly;
+            $productsQuery->where(function ($builder) use ($q, $tid, $headerSearch, $titleOnly, $searchSku) {
+                $term = '%'.mb_strtolower($q).'%';
+                if ($headerSearch) {
+                    $builder->whereRaw('LOWER(name) LIKE ?', [$term]);
+                } else {
+                    $builder->where('name', 'like', "%{$q}%");
+                }
+                if (! $titleOnly) {
+                    if (! $headerSearch) {
+                        $builder->orWhere('description', 'like', "%{$q}%");
+                    } else {
+                        $builder->orWhereHas('category', fn ($category) => $category->where('tenant_id', $tid)->whereRaw('LOWER(name) LIKE ?', [$term]))
+                            ->orWhereHas('brands', fn ($brand) => $brand->where('brands.tenant_id', $tid)->whereRaw('LOWER(brands.name) LIKE ?', [$term]));
+                    }
+                    if ($searchSku) {
+                        $builder->orWhereRaw('LOWER(sku) LIKE ?', [$term]);
+                    }
+                }
             });
         }
 
