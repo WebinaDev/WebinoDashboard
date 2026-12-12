@@ -1,8 +1,8 @@
 import type { SiteBranding } from "@/kernel/theme-types"
 
-import { loadShopClassicSettings, section } from "../../lib/settings"
+import { loadShopClassicSettings, section, textOf } from "../../lib/settings"
 import type { ClassicHeaderSettings } from "../../lib/chrome"
-import { ClassicHeaderClient } from "./classic-header-client"
+import { ClassicHeaderClient, DEFAULT_HEADER_COPY, type HeaderCopy } from "./classic-header-client"
 
 /**
  * «کلاسیک» header (desktop + mobile). Server wrapper — reads Theme Settings
@@ -18,6 +18,21 @@ export async function ClassicHeader({
 }) {
   const settings = await loadShopClassicSettings()
   const header = section<ClassicHeaderSettings>(settings, "header")
+
+  // Editable chrome copy. `StorefrontAppearanceService` already ships these keys
+  // under `appearance.texts.header`; nothing consumed them before, so every label
+  // below was hardcoded in the client component.
+  const copy: HeaderCopy = {
+    cart: textOf(settings, "header", "cart_label", DEFAULT_HEADER_COPY.cart),
+    minicartEmpty: textOf(settings, "header", "minicart_empty", DEFAULT_HEADER_COPY.minicartEmpty),
+    minicartSubtotal: textOf(settings, "header", "minicart_subtotal", DEFAULT_HEADER_COPY.minicartSubtotal),
+    minicartView: textOf(settings, "header", "minicart_view", DEFAULT_HEADER_COPY.minicartView),
+    minicartCheckout: textOf(settings, "header", "minicart_checkout", DEFAULT_HEADER_COPY.minicartCheckout),
+    minicartRemove: textOf(settings, "header", "minicart_remove", DEFAULT_HEADER_COPY.minicartRemove),
+    searchPopular: textOf(settings, "header", "search_popular_title", DEFAULT_HEADER_COPY.searchPopular),
+    searchRecent: textOf(settings, "header", "search_recent_title", DEFAULT_HEADER_COPY.searchRecent),
+    searchLoading: textOf(settings, "header", "loading", DEFAULT_HEADER_COPY.searchLoading),
+  }
   const general = section<{ logo_height_desktop?: number; logo_height_mobile?: number; mobile_logo_url?: string }>(
     settings,
     "general",
@@ -25,6 +40,7 @@ export async function ClassicHeader({
   return (
     <ClassicHeaderClient
       siteName={siteName}
+      copy={copy}
       logoUrl={branding?.logo_url ?? null}
       mobileLogoUrl={general.mobile_logo_url || null}
       settings={{

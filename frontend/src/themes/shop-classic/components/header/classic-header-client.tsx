@@ -38,6 +38,33 @@ import {
   IconUser,
 } from "./icons"
 
+/** Editable UI copy (`appearance.texts.header`), so a merchant can reword the
+ * cart, search and minicart labels without touching code. Every key has the
+ * current Persian string as fallback. */
+export type HeaderCopy = {
+  cart: string
+  minicartEmpty: string
+  minicartSubtotal: string
+  minicartView: string
+  minicartCheckout: string
+  minicartRemove: string
+  searchPopular: string
+  searchRecent: string
+  searchLoading: string
+}
+
+export const DEFAULT_HEADER_COPY: HeaderCopy = {
+  cart: "سبد خرید",
+  minicartEmpty: "سبد خرید شما خالی است.",
+  minicartSubtotal: "جمع جزء",
+  minicartView: "مشاهده سبد",
+  minicartCheckout: "تسویه حساب",
+  minicartRemove: "حذف",
+  searchPopular: "جستجوهای پرتکرار",
+  searchRecent: "آخرین جستجوهای شما",
+  searchLoading: "در حال جستجو…",
+}
+
 export type HeaderSettings = {
   searchPlaceholder: string
   ajaxSearch: boolean
@@ -253,7 +280,7 @@ function LiveSearch({
           {settings.popularKeywords.length ? (
             <div className="sc-search__block">
               <span className="sc-search__block-title">
-                <IconPercent size={14} /> جستجوهای پرتکرار
+                <IconPercent size={14} /> {copy.searchPopular}
               </span>
               <div className="sc-search__chips">
                 {settings.popularKeywords.map((kw) => (
@@ -266,7 +293,7 @@ function LiveSearch({
           ) : null}
           <div className="sc-search__block">
             <span className="sc-search__block-title">
-              <IconClock size={14} /> آخرین جستجوهای شما
+              <IconClock size={14} /> {copy.searchRecent}
             </span>
             {history.length ? (
               <div className="sc-search__chips">
@@ -305,7 +332,7 @@ function LiveSearch({
       {showHits ? (
         <div className="sc-search__panel" role="listbox">
           {searching && !activeHits.length ? (
-            <p className="sc-search__note">در حال جستجو…</p>
+            <p className="sc-search__note">{copy.searchLoading}</p>
           ) : activeHits.length ? (
             activeHits.map((product) => (
               <Link
@@ -471,12 +498,15 @@ export function ClassicHeaderClient({
   mobileLogoUrl,
   settings,
   links,
+  copy = DEFAULT_HEADER_COPY,
 }: {
   siteName: string
   logoUrl: string | null
   mobileLogoUrl: string | null
   settings: HeaderSettings
   links?: ClassicNavLink[]
+  /** Editable copy from `appearance.texts.header`. */
+  copy?: HeaderCopy
 }) {
   const pathname = usePathname() || "/"
   const [mega, setMega] = useState(false)
@@ -629,7 +659,7 @@ export function ClassicHeaderClient({
               <button
                 type="button"
                 className="sc-header__cart"
-                aria-label="سبد خرید"
+                aria-label={copy.cart}
                 aria-expanded={cartOpen}
                 onClick={() => setCartOpen((v) => !v)}
               >
@@ -637,7 +667,7 @@ export function ClassicHeaderClient({
                   <IconBag size={20} />
                   <b className="sc-header__cart-count">{count.toLocaleString("fa-IR")}</b>
                 </span>
-                <span className="sc-header__cart-text">سبد خرید</span>
+                <span className="sc-header__cart-text">{copy.cart}</span>
               </button>
               {cartOpen ? (
                 <div className="sc-mini-cart">
@@ -668,20 +698,20 @@ export function ClassicHeaderClient({
                         ))}
                       </div>
                       <div className="sc-mini-cart__foot">
-                        <span>جمع جزء</span>
+                        <span>{copy.minicartSubtotal}</span>
                         <b>{cartTotal.toLocaleString("fa-IR")} تومان</b>
                       </div>
                       <div className="sc-mini-cart__btns">
                         <Link href="/cart" className="sc-btn sc-btn--ghost" onClick={() => setCartOpen(false)}>
-                          مشاهده سبد
+                          {copy.minicartView}
                         </Link>
                         <Link href="/checkout" className="sc-btn" onClick={() => setCartOpen(false)}>
-                          تسویه حساب
+                          {copy.minicartCheckout}
                         </Link>
                       </div>
                     </>
                   ) : (
-                    <p className="sc-mini-cart__empty">سبد خرید شما خالی است.</p>
+                    <p className="sc-mini-cart__empty">{copy.minicartEmpty}</p>
                   )}
                 </div>
               ) : null}
@@ -797,7 +827,7 @@ export function ClassicHeaderClient({
                 <IconUser size={18} /> حساب کاربری
               </Link>
               <Link href="/cart" onClick={() => setDrawer(false)}>
-                <IconBag size={18} /> سبد خرید
+                <IconBag size={18} /> {copy.cart}
               </Link>
             </div>
           </div>
