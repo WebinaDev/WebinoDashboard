@@ -2402,6 +2402,8 @@
       "deals_timer_title": "عنوان تایمر شگفت‌انگیز",
       "mega_menu": "فعالسازی مگامنو",
       "mega_menu_title": "عنوان مگامنو",
+      "mega_category_limit": "تعداد دسته‌های مگامنو",
+      "mega_child_limit": "تعداد زیرشاخه در هر دسته",
       "sticky_desktop": "سربرگ ثابت در دسکتاپ",
       "banner_enabled": "فعالسازی بنر سربرگ",
       "banner_link": "لینک بنر",

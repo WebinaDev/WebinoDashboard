@@ -642,6 +642,20 @@ export function StorefrontAppearancePanel() {
                 value={String(header.mega_menu_title ?? "")}
                 onChange={(v) => setSection("header", { mega_menu_title: v })}
               />
+              <FieldText
+                label={t("mega_category_limit")}
+                value={String(header.mega_category_limit ?? "")}
+                onChange={(v) =>
+                  setSection("header", { mega_category_limit: Number(v.replace(/[^0-9]/g, "")) || undefined })
+                }
+              />
+              <FieldText
+                label={t("mega_child_limit")}
+                value={String(header.mega_child_limit ?? "")}
+                onChange={(v) =>
+                  setSection("header", { mega_child_limit: Number(v.replace(/[^0-9]/g, "")) || undefined })
+                }
+              />
               <FieldSwitch
                 label={t("sticky_desktop")}
                 checked={Boolean(header.sticky_desktop ?? true)}

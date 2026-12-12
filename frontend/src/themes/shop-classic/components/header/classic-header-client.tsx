@@ -75,6 +75,10 @@ export type HeaderSettings = {
   searchBannerLink: string
   megaMenuEnabled: boolean
   megaMenuTitle: string
+  /** How many top-level categories the mega panel lists before it stops. */
+  megaCategoryLimit: number
+  /** How many child links one category shows. */
+  megaChildLimit: number
   dealsEnabled: boolean
   dealsTitle: string
   dealsSubtitle: string
@@ -392,11 +396,15 @@ function MegaPanel({
   categories,
   menuTree,
   title,
+  categoryLimit,
+  childLimit,
   onClose,
 }: {
   categories: { slug: string; name: string; children?: { slug: string; name: string }[] }[]
   menuTree: MegaNode[] | null
   title: string
+  categoryLimit: number
+  childLimit: number
   onClose: () => void
 }) {
   const [active, setActive] = useState(0)
@@ -445,7 +453,7 @@ function MegaPanel({
   return (
     <div className="sc-mega__panel">
       <div className="sc-mega__cols sc-mega__cols--cats">
-        {categories.slice(0, 12).map((cat, i) => (
+        {categories.slice(0, Math.max(1, categoryLimit)).map((cat, i) => (
           <button
             key={cat.slug}
             type="button"
@@ -461,7 +469,7 @@ function MegaPanel({
         <div className="sc-mega__group">
           <span className="sc-mega__group-title">{current?.name}</span>
           <div className="sc-mega__links">
-            {(current?.children ?? []).slice(0, 24).map((child) => (
+            {(current?.children ?? []).slice(0, Math.max(1, childLimit)).map((child) => (
               <Link key={child.slug} href={`/shop?category=${encodeURIComponent(child.slug)}`} onClick={onClose}>
                 {child.name}
               </Link>
@@ -751,6 +759,8 @@ export function ClassicHeaderClient({
                     categories={categories}
                     menuTree={megaTree}
                     title={settings.megaMenuTitle}
+                    categoryLimit={settings.megaCategoryLimit}
+                    childLimit={settings.megaChildLimit}
                     onClose={() => setMega(false)}
                   />
                 ) : null}

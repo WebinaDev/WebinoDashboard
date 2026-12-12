@@ -4359,6 +4359,8 @@
       "deals_timer_title": "Deals timer title",
       "mega_menu": "Enable mega menu",
       "mega_menu_title": "Mega menu title",
+      "mega_category_limit": "Mega menu categories",
+      "mega_child_limit": "Sub-links per category",
       "sticky_desktop": "Sticky header on desktop",
       "banner_enabled": "Enable header banner",
       "banner_link": "Banner link",

@@ -94,6 +94,10 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     deals_timer_title?: string
     mega_menu?: boolean
     mega_menu_title?: string
+    /** Categories listed in the mega panel (default 12). */
+    mega_category_limit?: number
+    /** Child links shown per category (default 24). */
+    mega_child_limit?: number
     sticky_desktop?: boolean
     banner_enabled?: boolean
     banner_type?: string

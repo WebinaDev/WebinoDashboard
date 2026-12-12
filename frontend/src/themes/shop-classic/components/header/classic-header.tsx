@@ -56,6 +56,10 @@ export async function ClassicHeader({
         searchBannerLink: header.search_banner_link || "",
         megaMenuEnabled: header.mega_menu !== false,
         megaMenuTitle: header.mega_menu_title || "دسته‌بندی محصولات",
+        // Panel sizes come from Theme Settings, so a shop decides how many categories
+        // the panel lists. The renderer used to hardcode 12/24.
+        megaCategoryLimit: Number(header.mega_category_limit) > 0 ? Number(header.mega_category_limit) : 12,
+        megaChildLimit: Number(header.mega_child_limit) > 0 ? Number(header.mega_child_limit) : 24,
         dealsEnabled: header.deals_enabled !== false,
         dealsTitle: header.deals_title || "شگفت انگیز",
         dealsSubtitle: header.deals_subtitle || "",
