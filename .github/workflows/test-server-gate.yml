@@ -36,7 +36,32 @@ jobs:
         run: |
           rm -rf backend/vendor frontend/node_modules 2>/dev/null || true
           sudo rm -rf backend/vendor frontend/node_modules 2>/dev/null || true
+          # A stray backend/.env from an earlier job could carry a real database
+          # connection. Remove it here; the next step stages an isolated one.
+          rm -f backend/.env .env 2>/dev/null || true
+          sudo rm -f backend/.env .env 2>/dev/null || true
           echo "cleanup done"
+
+      - name: Stage an isolated backend/.env
+        run: |
+          # Laravel's bootstrap reads backend/.env and fails in some paths when it is
+          # missing — that is what made SiteTypeDemoSeederTest report
+          # "file_get_contents(/app/.env)". This file deliberately repeats phpunit.xml's
+          # own values, so it cannot point the suite at a real database: sqlite, :memory:.
+          cat > backend/.env <<'EOF'
+          APP_NAME=webino-test
+          APP_ENV=testing
+          APP_KEY=base64:2fl+KtvkdphvQyEf+2j0LQ8xKZ5nK5nK5nK5nK5nK5n=
+          APP_DEBUG=true
+          DB_CONNECTION=sqlite
+          DB_DATABASE=:memory:
+          CACHE_STORE=array
+          SESSION_DRIVER=array
+          QUEUE_CONNECTION=sync
+          MAIL_MAILER=array
+          EOF
+          # Never commit it: backend/.gitignore covers .env.
+          git check-ignore -q backend/.env || { echo "::error::backend/.env is not gitignored"; exit 1; }
 
       - uses: actions/checkout@v4
         with:
@@ -287,6 +312,8 @@ jobs:
                      "$T"/storage/framework/{cache/data,sessions,views,testing} \
                      "$T/storage/logs"
             chmod -R u+rwX "$T/bootstrap/cache" "$T/storage"
+            # Same isolated env in both trees: sqlite :memory:, identical to phpunit.xml.
+            cp "$PWD/backend/.env" "$T/.env" 2>/dev/null || true
           done
           # Prove the base tree boots before spending 10 minutes on its suite.
           docker run --rm --user "$(id -u):$(id -g)" \
@@ -495,18 +522,23 @@ jobs:
 
       - name: Start the API
         run: |
+          docker rm -f e2e-api 2>/dev/null || true
           docker run -d --name e2e-api --user "$(id -u):$(id -g)" \
             --env-file "$RUNNER_TEMP/e2e.env" \
             -v "$PWD/backend:/app" \
-            -p 8080:8080 -w /app "$PHP_IMAGE" \
-            sh -lc 'php artisan serve --host=0.0.0.0 --port=8080'
-          for i in $(seq 1 40); do
-            if curl -fsS -o /dev/null http://127.0.0.1:8080/api/v1/health/metrics; then
-              echo "api up"; ok=1; break
+            -p 8099:8099 -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan serve --host=0.0.0.0 --port=8099'
+          for i in $(seq 1 70); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8099/api/v1/public/activations; then
+              echo "api up after $((i*3))s"; ok=1; break
             fi
             sleep 3
           done
-          test "${ok:-0}" = "1" || { docker logs e2e-api | tail -40; exit 1; }
+          if [ "${ok:-0}" != "1" ]; then
+            echo "::group::api container logs"; docker logs e2e-api 2>&1 | tail -60; echo "::endgroup::"
+            docker ps -a | head
+            exit 1
+          fi
 
       - name: Install frontend deps and browser
         working-directory: frontend
@@ -517,7 +549,7 @@ jobs:
       - name: Start the storefront
         working-directory: frontend
         env:
-          API_PROXY_TARGET: http://127.0.0.1:8080
+          API_PROXY_TARGET: http://127.0.0.1:8099
           NEXT_PUBLIC_API_URL: ""
         run: |
           nohup npx next dev -p 3080 -H 0.0.0.0 > "$RUNNER_TEMP/next.log" 2>&1 &
