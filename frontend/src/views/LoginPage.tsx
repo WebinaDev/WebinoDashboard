@@ -9,6 +9,7 @@ import { api } from "@/lib/api"
 import { isClassicStorefront } from "@/lib/storefront-theme"
 import type { ClassicThemeSettings } from "@/kernel/theme-types"
 import { ClassicLogin } from "@/themes/ecommerce-classic/components/classic-login"
+import { ClassicLoginPage } from "@/themes/shop-classic/components/auth/classic-login"
 
 type PublicTenant = {
   name?: string
@@ -58,9 +59,21 @@ export default function LoginPage() {
     )
   }
 
+  const appearance = tenant?.branding?.appearance ?? {}
+  if (tenant?.active_theme_slug === "shop-classic") {
+    return (
+      <ClassicLoginPage
+        siteName={tenant?.store_display_name || tenant?.name || ""}
+        logo={tenant?.branding?.logo_url || ""}
+        next={next}
+        loginImage={appearance.general?.login_image_url || ""}
+        iconImage={appearance.general?.login_icon_image || ""}
+      />
+    )
+  }
   return (
     <ClassicLogin
-      appearance={tenant?.branding?.appearance ?? {}}
+      appearance={appearance}
       siteName={tenant?.store_display_name || tenant?.name || ""}
       logo={tenant?.branding?.logo_url || ""}
       next={next}

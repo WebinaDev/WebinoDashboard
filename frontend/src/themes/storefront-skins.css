@@ -5988,3 +5988,296 @@
   line-height: 2;
   color: var(--sf-muted-strong);
 }
+
+/* ---------- shop-classic: sign-in (P11) ---------- */
+
+.sf-skin-shop-classic .sc-login,
+.sf-skin-shop-classic .sc-account {
+  background: var(--sf-bg);
+  padding-block: 1.6rem 2.6rem;
+}
+
+.sf-skin-shop-classic .sc-login__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-lg);
+  background: var(--sf-surface);
+  box-shadow: var(--sf-shadow);
+  min-height: 430px;
+}
+
+.sf-skin-shop-classic .sc-login__brand {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(150deg, var(--sf-navy), #0a2f7a);
+  color: #fff;
+  isolation: isolate;
+}
+
+.sf-skin-shop-classic .sc-login__brand-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.25;
+  z-index: -1;
+}
+
+.sf-skin-shop-classic .sc-login__brand-inner {
+  display: grid;
+  gap: 0.7rem;
+  align-content: center;
+  height: 100%;
+  padding: 1.6rem;
+}
+
+.sf-skin-shop-classic .sc-login__icon {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.sf-skin-shop-classic .sc-login__logo {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.sf-skin-shop-classic .sc-login__logo-img {
+  height: 34px;
+  width: auto;
+  object-fit: contain;
+}
+
+.sf-skin-shop-classic .sc-login__brand-inner h2 {
+  font-size: clamp(1.1rem, 1rem + 0.5vw, 1.4rem);
+  font-weight: 800;
+  line-height: 1.7;
+}
+
+.sf-skin-shop-classic .sc-login__brand-inner p {
+  font-size: 0.8rem;
+  line-height: 2;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.sf-skin-shop-classic .sc-login__points {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+  font-size: 0.78rem;
+}
+
+.sf-skin-shop-classic .sc-login__points li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.sf-skin-shop-classic .sc-login__points svg {
+  color: var(--sf-red);
+}
+
+.sf-skin-shop-classic .sc-login__card {
+  display: grid;
+  align-content: center;
+  gap: 0.9rem;
+  padding: 1.6rem;
+}
+
+.sf-skin-shop-classic .sc-login__head h1 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--sf-navy);
+}
+
+.sf-skin-shop-classic .sc-login__head p {
+  margin-top: 0.25rem;
+  font-size: 0.78rem;
+  line-height: 1.9;
+  color: var(--sf-muted-2);
+}
+
+.sf-skin-shop-classic .sc-login__foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  font-size: 0.75rem;
+  color: var(--sf-muted-2);
+}
+
+.sf-skin-shop-classic .sc-login__foot a:hover {
+  color: var(--sf-red);
+}
+
+.sf-skin-shop-classic .sc-login__sep {
+  width: 1px;
+  height: 12px;
+  background: var(--sf-border);
+}
+
+.sf-skin-shop-classic .sc-login__badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  margin-top: 0.8rem;
+  font-size: 0.72rem;
+  color: var(--sf-muted);
+}
+
+/* ---------- shop-classic: account panel (P11) ---------- */
+
+.sf-skin-shop-classic .sc-account__grid {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.sf-skin-shop-classic .sc-account__side {
+  overflow: hidden;
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-lg);
+  background: var(--sf-surface);
+}
+
+.sf-skin-shop-classic .sc-account__user {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  border-bottom: 1px solid var(--sf-border);
+  background: var(--sf-surface-soft);
+  padding: 0.8rem;
+}
+
+.sf-skin-shop-classic .sc-account__avatar {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--sf-navy);
+  color: #fff;
+}
+
+.sf-skin-shop-classic .sc-account__user strong {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--sf-navy);
+}
+
+.sf-skin-shop-classic .sc-account__user em {
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--sf-muted);
+}
+
+.sf-skin-shop-classic .sc-account__bell {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--sf-surface);
+  color: var(--sf-muted-strong);
+}
+
+.sf-skin-shop-classic .sc-account__nav {
+  display: grid;
+  padding: 0.4rem;
+}
+
+.sf-skin-shop-classic .sc-account__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--sf-radius-sm);
+  padding: 0.55rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sf-muted-strong);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sf-skin-shop-classic .sc-account__item svg {
+  color: var(--sf-muted);
+}
+
+.sf-skin-shop-classic .sc-account__item:hover {
+  background: var(--sf-surface-soft);
+  color: var(--sf-navy);
+}
+
+.sf-skin-shop-classic .sc-account__item[aria-current="page"] {
+  background: rgba(240, 64, 85, 0.08);
+  color: var(--sf-red);
+  font-weight: 800;
+}
+
+.sf-skin-shop-classic .sc-account__item[aria-current="page"] svg {
+  color: var(--sf-red);
+}
+
+.sf-skin-shop-classic .sc-account__item--logout {
+  margin-top: 0.2rem;
+  border-top: 1px solid var(--sf-border);
+  border-radius: 0;
+  padding-top: 0.7rem;
+  color: var(--sf-red);
+}
+
+.sf-skin-shop-classic .sc-account__body {
+  min-width: 0;
+}
+
+.sf-skin-shop-classic .sc-account__body .sf-card,
+.sf-skin-shop-classic .sc-account__body > div > .sf-card {
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-md);
+  background: var(--sf-surface);
+  box-shadow: none;
+}
+
+.sf-skin-shop-classic .sc-account__body h2 {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--sf-navy);
+}
+
+@media (max-width: 991px) {
+  .sf-skin-shop-classic .sc-login__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sf-skin-shop-classic .sc-login__brand {
+    min-height: 190px;
+  }
+
+  .sf-skin-shop-classic .sc-login__points {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sf-skin-shop-classic .sc-account__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sf-skin-shop-classic .sc-account__nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .sf-skin-shop-classic .sc-login__points,
+  .sf-skin-shop-classic .sc-account__nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
