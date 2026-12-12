@@ -1,6 +1,6 @@
 "use client"
 
-import { ClassicAccountHome } from "@/themes/ecommerce-classic/components/ClassicPages"
+import { ClassicAccountHome } from "@/themes/ecommerce-classic/components/classic-pages"
 import Link from "next/link"
 import { useLocale, useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
@@ -15,8 +15,8 @@ import { BuilderPrice } from "../money"
 import { linkAttrs, propBool, propNum, propStr } from "../props"
 import type { WidgetNode } from "../types"
 import { useBuilderRuntime, useIsClassicSkin } from "./runtime"
-import { ClassicBreadcrumbBar } from "@/themes/ecommerce-classic/components/ClassicArchive"
-import { ClassicAmazingBand, ClassicBlogBlock, ClassicProductRow } from "@/themes/ecommerce-classic/components/ClassicHome"
+import { ClassicBreadcrumbBar } from "@/themes/ecommerce-classic/components/classic-archive"
+import { ClassicAmazingBand, ClassicBlogBlock, ClassicProductRow } from "@/themes/ecommerce-classic/components/classic-home"
 import { Img } from "./img"
 
 export function MegaMenuWidget({ widget }: { widget: WidgetNode }) {

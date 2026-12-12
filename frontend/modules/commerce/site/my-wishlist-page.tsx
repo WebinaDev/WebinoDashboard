@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 
-import { ClassicWishlist } from "@/themes/ecommerce-classic/components/ClassicPages"
+import { ClassicWishlist } from "@/themes/ecommerce-classic/components/classic-pages"
 import { useIsClassicSkin } from "@/builder/render/runtime"
 
 function FallbackWishlist() {

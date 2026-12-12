@@ -12,7 +12,7 @@ import { useCatalog } from "@/builder/storefront/use-catalog"
 import { useArchiveParams, useArchiveScope } from "@/builder/storefront/archive-scope"
 
 import { IconChevronDown, IconChevronLeft, IconSort } from "./icons"
-import { ClassicProductCard } from "./ClassicProductCard"
+import { ClassicProductCard } from "./classic-product-card"
 import { rememberCategoryVisit, useDigits } from "./parts"
 
 /* --------------------------------------------------------- breadcrumb bar */

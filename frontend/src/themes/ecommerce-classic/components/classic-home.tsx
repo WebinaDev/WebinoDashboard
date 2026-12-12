@@ -21,8 +21,8 @@ import {
   IconShield,
   IconTruck,
 } from "./icons"
-import { ClassicProductCard } from "./ClassicProductCard"
-import { ClassicCarousel } from "./ClassicCarousel"
+import { ClassicProductCard } from "./classic-product-card"
+import { ClassicCarousel } from "./classic-carousel"
 import { ClassicAmount, ClassicSectionHead, readCategoryVisits, useDigits } from "./parts"
 import { useClassicText } from "../lib/texts"
 import { storyFrames, type StorySlide } from "../lib/story-frames"

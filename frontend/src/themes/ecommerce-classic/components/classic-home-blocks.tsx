@@ -9,7 +9,7 @@ import { useProductQuery } from "@/builder/storefront/use-catalog"
 import { OptImg } from "@/components/perf/OptImg"
 import { optImg } from "@/lib/image-url"
 
-import { ClassicProductCard } from "./ClassicProductCard"
+import { ClassicProductCard } from "./classic-product-card"
 import { IconChevronLeft, IconChevronRight, IconStar } from "./icons"
 import { ClassicAmount, useDigits } from "./parts"
 

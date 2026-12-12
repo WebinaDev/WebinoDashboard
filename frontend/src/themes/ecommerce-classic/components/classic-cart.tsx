@@ -12,7 +12,7 @@ import { useClassicThemeSettings } from "@/themes/shared/site-branding-context"
 
 import { IconArrowRight, IconBag, IconCard, IconCheck, IconChevronLeft, IconMinus, IconPin, IconPlus, IconTruck, IconUser } from "./icons"
 import { ClassicAmount, useDigits } from "./parts"
-import { ClassicCouponChooser } from "./ClassicCouponChooser"
+import { ClassicCouponChooser } from "./classic-coupon-chooser"
 import { useClassicText } from "../lib/texts"
 import { optImg } from "@/lib/image-url"
 import "@/builder/storefront/stepped-checkout.css"

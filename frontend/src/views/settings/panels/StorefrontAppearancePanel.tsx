@@ -1,6 +1,6 @@
 "use client"
 
-import { checkoutFieldOrder } from "@/themes/ecommerce-classic/components/ClassicCheckout"
+import { checkoutFieldOrder } from "@/themes/ecommerce-classic/components/classic-checkout"
 import { useEffect, useState, type ReactNode } from "react"
 import { useLocale, useTranslations } from "next-intl"
 

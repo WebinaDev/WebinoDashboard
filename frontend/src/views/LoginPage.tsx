@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl"
 import { LoginForm } from "@/components/login-04/login-form"
 import { api } from "@/lib/api"
 import type { ClassicThemeSettings } from "@/kernel/theme-types"
-import { ClassicLogin } from "@/themes/ecommerce-classic/components/ClassicLogin"
+import { ClassicLogin } from "@/themes/ecommerce-classic/components/classic-login"
 
 type PublicTenant = {
   name?: string

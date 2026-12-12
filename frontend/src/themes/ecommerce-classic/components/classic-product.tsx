@@ -21,7 +21,7 @@ import { VariantPicker, useVariantSelection } from "@/builder/storefront/variant
 import { useProductSeed } from "@/builder/storefront/product-seed"
 import { sanitizeBuilderHtml } from "@/builder/render/sanitize-html"
 
-import { ClassicBreadcrumbBar } from "./ClassicArchive"
+import { ClassicBreadcrumbBar } from "./classic-archive"
 import {
   IconBadge,
   IconBell,

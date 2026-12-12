@@ -20,7 +20,7 @@ import {
   IconTruck,
 } from "./icons"
 import { WebinaCredit } from "@/components/brand/WebinaCredit"
-import { NavItemLink } from "./ClassicNavMenu"
+import { NavItemLink } from "./classic-nav-menu"
 import { filterNavItems, type NavMenuItem, useNavMenuItems, usePublicNavMenus } from "@/lib/nav-menus"
 import { ClassicAmount } from "./parts"
 import { useClassicText } from "../lib/texts"

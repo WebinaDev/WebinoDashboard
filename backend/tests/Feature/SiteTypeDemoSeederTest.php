@@ -28,7 +28,7 @@ class SiteTypeDemoSeederTest extends TestCase
         app(TenantActivationService::class)->applySiteType($tenant, 'ecommerce');
         $tenant->refresh();
 
-        $this->assertSame('ecommerce-starter', $tenant->active_theme_slug);
+        $this->assertSame('shop-classic', $tenant->active_theme_slug);
         $this->assertGreaterThanOrEqual(3, Product::query()->where('tenant_id', $tenant->id)->count());
         $this->assertDatabaseHas('products', [
             'tenant_id' => $tenant->id,

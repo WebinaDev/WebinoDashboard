@@ -20,10 +20,11 @@ function theme(
 }
 
 export const THEME_MANIFESTS: SiteThemeManifest[] = [
+  theme("shop-classic", "کلاسیک", "Classic", ["ecommerce", "coffee"], false, 1),
   theme("ecommerce-starter", "فروشگاه - استارتر", "E-commerce starter", ["ecommerce", "coffee"], false, 0),
   theme("ecommerce-default", "فروشگاه - پیش‌فرض", "E-commerce default", ["ecommerce", "coffee"], false, 1),
   theme("ecommerce-demo-v1", "فروشگاه - دمو ۱", "E-commerce demo v1", ["ecommerce", "coffee"], true, 2),
-  theme("ecommerce-classic", "فروشگاه - کلاسیک", "Classic e-commerce", ["ecommerce", "coffee"], false, 3),
+  theme("ecommerce-classic", "کلاسیک (نسخه قدیمی)", "Classic e-commerce", ["ecommerce", "coffee"], false, 3),
   theme("ecommerce-vivid", "فروشگاه رنگی", "Vivid storefront", ["ecommerce", "coffee"], false, 4),
   theme("magazine-default", "مجله - پیش‌فرض", "Magazine default", ["magazine"], false, 1),
   theme("magazine-demo-v1", "مجله - دمو ۱", "Magazine demo v1", ["magazine"], true, 2),

@@ -1,7 +1,7 @@
 import { OptImg } from "@/components/perf/OptImg"
 import Link from "next/link"
 
-import { ClassicT } from "../lib/ClassicT"
+import { ClassicT } from "../lib/classic-t"
 import { sanitizeBuilderHtml } from "@/builder/render/sanitize-html"
 import { formatDate, normalizeUiLocale } from "@/lib/locale"
 import { optImg } from "@/lib/image-url"

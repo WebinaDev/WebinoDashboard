@@ -9,7 +9,7 @@ import { isDocument } from "@/builder/tree"
 import { SiteContentDetail } from "@/themes/shared/content/SiteContentDetail"
 import { SiteEmptyState } from "@/themes/shared/content/SiteEmptyState"
 import { activeThemeSlug } from "@/builder/public-document"
-import { ClassicContactPage, ClassicFaqPage } from "@/themes/ecommerce-classic/components/ClassicInfoPages"
+import { ClassicContactPage, ClassicFaqPage } from "@/themes/ecommerce-classic/components/classic-info-pages"
 import { extractFaq, faqJsonLd, htmlToText, isImportedBuilderHtml, parseContactText } from "@/themes/ecommerce-classic/lib/faq-extract"
 
 export const revalidate = 60

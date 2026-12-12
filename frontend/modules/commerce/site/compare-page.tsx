@@ -8,7 +8,7 @@ import { formatNumber, normalizeUiLocale } from "@/lib/locale"
 import { StorefrontCompareTable } from "@/builder/storefront/storefront-extras"
 import { StorefrontPageShell } from "@/builder/storefront/storefront-chrome"
 import { useIsClassicSkin } from "@/builder/render/runtime"
-import { ClassicComparePage } from "@/themes/ecommerce-classic/components/ClassicPages"
+import { ClassicComparePage } from "@/themes/ecommerce-classic/components/classic-pages"
 
 type CompareItem = {
   id: number

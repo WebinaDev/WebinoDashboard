@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from "react"
 import { useClassicThemeSettings } from "@/themes/shared/site-branding-context"
 import { quietApi } from "@/builder/storefront/session"
 import type { ContactFallback, FaqItem } from "../lib/faq-extract"
-import { ClassicPageShell } from "./ClassicPages"
+import { ClassicPageShell } from "./classic-pages"
 import { IconChevronDown, IconClock, IconMail, IconPhone, IconPin, IconSearch } from "./icons"
 import { useLocale } from "next-intl"
 

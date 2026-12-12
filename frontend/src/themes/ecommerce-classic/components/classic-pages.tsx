@@ -12,7 +12,7 @@ import { quietApi } from "@/builder/storefront/session"
 import { useClassicText } from "../lib/texts"
 import { StorefrontCompareTable } from "@/builder/storefront/storefront-extras"
 
-import { ClassicBreadcrumbBar } from "./ClassicArchive"
+import { ClassicBreadcrumbBar } from "./classic-archive"
 import { IconBag, IconHeart, IconPin, IconSearch, IconUser } from "./icons"
 import { ClassicAmount, ClassicLoader } from "./parts"
 import { optImg } from "@/lib/image-url"

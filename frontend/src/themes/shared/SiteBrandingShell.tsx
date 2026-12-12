@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { siteFontClass, storefrontStyleCss } from "./branding"
 import { SiteBrandingProvider } from "./site-branding-context"
 import { storefrontShellClass } from "./storefront-skin"
-import { ClassicMobileBottomMenu } from "@/themes/ecommerce-classic/components/ClassicMobileBottomMenu"
+import { ClassicMobileBottomMenu } from "@/themes/ecommerce-classic/components/classic-mobile-bottom-menu"
 import { VividMotion } from "@/themes/ecommerce-vivid/motion"
 
 type Props = {

@@ -16,7 +16,7 @@ import {
 import { cartCount, cartSnapshot, setQty, subscribeCart, type CartLine } from "@/builder/cart"
 import { type ShopCategory, type ShopProduct } from "@/builder/catalog"
 import { filterNavItems, useNavMenuItems } from "@/lib/nav-menus"
-import { NavDrawerList, NavHeaderItem, NavItemLink, NavMegaPanel } from "./ClassicNavMenu"
+import { NavDrawerList, NavHeaderItem, NavItemLink, NavMegaPanel } from "./classic-nav-menu"
 import { categoryHref } from "@/kernel/store-slug-href"
 import { setServerQty, useServerCart } from "@/builder/storefront/actions"
 import { quietApi } from "@/builder/storefront/session"
