@@ -16,7 +16,7 @@ function digitsFa(value: number | string): string {
 }
 
 /**
- * «کلاسیک» package block (reference `ishop_package_block`, 239 lines):
+ * «کلاسیک» package block (reference package layout):
  * banner column + numbered item list + package price with add-to-cart and a slider
  * between packages. Packages come from the catalog until the P12 CRUD lands.
  */
@@ -141,7 +141,7 @@ export function ClassicPackageBlock({
 }
 
 /**
- * «کلاسیک» taste box (reference `ishop_taste_box_block`, 357 lines): preference
+ * «کلاسیک» taste box (reference taste layout): preference
  * cards built from real categories the shopper has visited, falling back to the
  * catalog so the section is never empty.
  */
