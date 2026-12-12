@@ -58,6 +58,19 @@ trait SerializesCatalogProduct
             'variants' => $product->variants,
             'media' => $product->relationLoaded('media') ? $product->media : [],
             'allergens' => $product->relationLoaded('allergens') ? $product->allergens : [],
+            // ---- product state contract -------------------------------------
+            // The storefront must render one of six states from real backend
+            // data. Before this, nothing (`type`/`product_type`) reached the
+            // client and the UI *guessed* from the price — so a genuinely free
+            // product was labelled «تماس بگیرید». `product_state` is the single
+            // derived answer; `type`/`product_type` are carried through so the
+            // builder and the WP-imported `type` agree.
+            'type' => $product->type ?: 'simple',
+            'product_type' => $this->productState($product, $available, $discounted),
+            'product_state' => $this->productState($product, $available, $discounted),
+            'external_url' => $product->getAttribute('external_url')
+                ?: (is_array($product->meta) ? ($product->meta['external_url'] ?? null) : null),
+            'call_number' => is_array($product->meta) ? ($product->meta['call_number'] ?? null) : null,
             'has_service' => (bool) $product->has_service,
             'service_label_fa' => $product->service_label_fa,
             'service_label_en' => $product->service_label_en,
@@ -141,5 +154,51 @@ trait SerializesCatalogProduct
             'label' => $status['label'],
             'next_opens_at' => $status['next_opens_at'],
         ];
+    }
+
+    /**
+     * One of `simple|variable|external|unavailable|call|free` — the six states the
+     * «کلاسیک» product page implements.
+     *
+     * Precedence is deliberate:
+     *  1. `external` wins: the buy action leaves the site, price is irrelevant.
+     *  2. Real variants mean `variable`, even when a stock row is missing.
+     *  3. Anything not purchasable is `unavailable` — never a price.
+     *  4. A price on request (`lock_price`, or no price at all) is `call`.
+     *  5. Zero price is `free`; only a positive price is `simple`.
+     *
+     * `$available` already folds in `is_available`, `is_sold_out` and the café
+     * serving window, so this stays consistent with the add-to-cart guard.
+     */
+    protected function productState(Product $product, bool $available, int $effectivePriceMinor): string
+    {
+        $type = (string) ($product->type ?? '');
+
+        if ($type === 'external') {
+            return 'external';
+        }
+
+        $hasVariants = $product->relationLoaded('variants')
+            ? $product->variants->isNotEmpty()
+            : $product->variants()->exists();
+
+        if ($type === 'variable' || $hasVariants) {
+            return 'variable';
+        }
+
+        if (! $available) {
+            return 'unavailable';
+        }
+
+        // `lock_price` is the existing "price is not published" flag: the merchant
+        // deliberately withholds the number, so the guest is asked to call — even
+        // when the row carries a price we must not show.
+        if (! empty($product->lock_price)) {
+            return 'call';
+        }
+
+        // Zero is a real, honest answer: the item costs nothing. Only a positive
+        // amount is a plain priced product.
+        return $effectivePriceMinor > 0 ? 'simple' : 'free';
     }
 }

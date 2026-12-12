@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState, useSyncExternalStore } from "react"
 
-import type { ShopProduct } from "@/builder/catalog"
+import { resolveProductState, type ShopProduct } from "@/builder/catalog"
 import { toneClass } from "@/builder/catalog"
 import { useBuilderMoney } from "@/builder/money"
 import { Img } from "@/builder/render/img"
@@ -249,6 +249,20 @@ export type CompareEntry = {
   attributes: Array<{ label: string; value: string; group?: string }>
 }
 
+/**
+ * Price cell for the compare table. A comparison column must not invent a state:
+ * «تماس بگیرید» only for call-for-price, a real «رایگان» for free, and the
+ * unavailable/external states read as such instead of showing a price.
+ */
+function comparePriceLabel(product: ShopProduct, money: ReturnType<typeof useBuilderMoney>) {
+  const state = resolveProductState(product)
+  if (state === "call") return "تماس بگیرید"
+  if (state === "free") return "رایگان"
+  if (state === "unavailable") return "ناموجود"
+  if (state === "external") return "خرید از فروشنده"
+  return money.text(product.price)
+}
+
 export function ClassicComparePage({ entries, onRemove }: { entries: CompareEntry[]; onRemove?: (slug: string) => void }) {
   const money = useBuilderMoney()
   const router = useRouter()
@@ -311,7 +325,7 @@ export function ClassicComparePage({ entries, onRemove }: { entries: CompareEntr
                 </Link>
                 <div className="sc-compare__price">
                   {off > 0 ? <s>{money.text(product.compare!)}</s> : null}
-                  <strong>{product.price > 0 ? money.text(product.price) : "تماس بگیرید"}</strong>
+                  <strong>{comparePriceLabel(product, money)}</strong>
                 </div>
                 <div className="sc-compare__actions">
                   <button

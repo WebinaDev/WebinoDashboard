@@ -82,10 +82,34 @@ export type ShopProductType = "simple" | "variable" | "external" | "unavailable"
 
 const PRODUCT_TYPES: ShopProductType[] = ["simple", "variable", "external", "unavailable", "call", "free"]
 
+/**
+ * The product state the backend derived (`product_state`, with `product_type`
+ * kept as an alias for WP-imported rows). Undefined when the payload predates
+ * the contract — callers may then fall back to inference, but a real state,
+ * once present, always wins.
+ */
 function readProductType(raw: Record<string, unknown>): ShopProductType | undefined {
   const meta = raw.meta && typeof raw.meta === "object" ? (raw.meta as Record<string, unknown>) : null
-  const value = String(raw.product_type ?? meta?.product_type ?? "").trim()
+  const value = String(raw.product_state ?? raw.product_type ?? meta?.product_type ?? "").trim()
   return (PRODUCT_TYPES as string[]).includes(value) ? (value as ShopProductType) : undefined
+}
+
+/**
+ * The product's real state, as the backend reported it.
+ *
+ * `productType` is authoritative once present. The fallback mirrors the old
+ * inference order for payloads that predate the contract (cached responses,
+ * third-party feeds) — but it never turns a zero price into «call», because a
+ * free product is a real, purchasable state.
+ */
+export function resolveProductState(product: ShopProduct): ShopProductType {
+  if (product.productType) return product.productType
+  if (product.variants.length > 1) return "variable"
+  if (!product.inStock) return "unavailable"
+  if (product.price > 0) return "simple"
+  // No state and no price: we genuinely do not know, so ask rather than claim
+  // the item is free.
+  return "call"
 }
 
 export type ShopCategory = {

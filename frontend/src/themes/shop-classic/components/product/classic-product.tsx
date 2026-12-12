@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useMemo, useState } from "react"
 
 import type { ShopProduct, ShopProductType, ShopVariant } from "@/builder/catalog"
-import { toneClass } from "@/builder/catalog"
+import { resolveProductState, toneClass } from "@/builder/catalog"
 import { useBuilderMoney } from "@/builder/money"
 import { Img } from "@/builder/render/img"
 import { addShopItem } from "@/builder/storefront/actions"
@@ -40,12 +40,16 @@ const TYPE_LABELS: Record<ShopProductType, string> = {
   free: "رایگان",
 }
 
+/**
+ * State comes from the backend (`product_state`); `variantAxes` is folded in for
+ * payloads that only expose variant rows. Note the previous version treated a
+ * zero price as "free" and a missing state as "simple" — both guesses. A missing
+ * state is now «call», never an invented free/priced claim.
+ */
 function productTypeOf(product: ShopProduct): ShopProductType {
   if (product.productType) return product.productType
   if (product.variants.length > 1 || variantAxes(product.variants).length > 0) return "variable"
-  if (!product.inStock) return "unavailable"
-  if (product.price <= 0) return "free"
-  return "simple"
+  return resolveProductState(product)
 }
 
 /* --------------------------------------------------------------- buy box */
@@ -78,10 +82,11 @@ function PriceBlock({
 }) {
   const money = useBuilderMoney()
   if (free) {
+    // No struck-through "0": a free product has no previous price to show, and
+    // printing a fake zero reads as a discount the merchant never offered.
     return (
       <div className="sc-pdp__price sc-pdp__price--free">
         <strong>رایگان!</strong>
-        <span className="sc-pdp__price-old">{money.text(0)}</span>
       </div>
     )
   }
@@ -389,10 +394,13 @@ export function ClassicProductPage({ slug }: { slug?: string }) {
   }
 
   const type = productTypeOf(product)
-  const free = type === "free" || product.price <= 0
+  // Every flag reads the resolved state. Do *not* add `|| product.price <= 0`
+  // here: that made a call-for-price row (price withheld, therefore 0 in the
+  // payload) render as «رایگان!» — a free claim the merchant never made.
+  const free = type === "free"
   const call = type === "call"
   const external = type === "external"
-  const unavailable = type === "unavailable" || !product.inStock
+  const unavailable = type === "unavailable"
   const price = variant?.price || product.price
   const compare = variant ? variant.compare : product.compare
   const stockLeft = variant ? variant.stock : product.stock
