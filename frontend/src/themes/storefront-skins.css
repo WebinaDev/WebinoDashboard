@@ -5718,3 +5718,273 @@
     padding: 0.9rem;
   }
 }
+
+/* ---------- shop-classic: 404 (P10) ---------- */
+
+.sf-skin-shop-classic .sc-notfound {
+  display: grid;
+  place-items: center;
+  min-height: 62vh;
+  padding-block: 2.2rem;
+  background: var(--sf-bg);
+}
+
+.sf-skin-shop-classic .sc-notfound__inner {
+  display: grid;
+  justify-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  max-width: 620px;
+  text-align: center;
+}
+
+.sf-skin-shop-classic .sc-notfound__timer {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--sf-muted-2);
+}
+
+.sf-skin-shop-classic .sc-notfound__ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+}
+
+.sf-skin-shop-classic .sc-notfound__ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.sf-skin-shop-classic .sc-notfound__ring-base {
+  stroke: var(--sf-border);
+  stroke-width: 3;
+}
+
+.sf-skin-shop-classic .sc-notfound__ring-fill {
+  stroke: var(--sf-red);
+  stroke-width: 3;
+  transition: stroke-dashoffset 0.9s linear;
+}
+
+.sf-skin-shop-classic .sc-notfound__ring em {
+  position: relative;
+  font-style: normal;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--sf-navy);
+}
+
+.sf-skin-shop-classic .sc-notfound__mark {
+  font-size: clamp(3.4rem, 3rem + 5vw, 6rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: var(--sf-navy);
+  opacity: 0.12;
+}
+
+.sf-skin-shop-classic .sc-notfound__txt {
+  margin-top: -0.6rem;
+  font-size: clamp(1rem, 0.9rem + 0.6vw, 1.3rem);
+  font-weight: 800;
+  color: var(--sf-navy);
+}
+
+.sf-skin-shop-classic .sc-notfound__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  width: 100%;
+  max-width: 460px;
+  overflow: hidden;
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-md);
+  background: var(--sf-surface);
+}
+
+.sf-skin-shop-classic .sc-notfound__form input {
+  border: 0;
+  background: transparent;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.8rem;
+  color: var(--sf-navy);
+  outline: none;
+}
+
+.sf-skin-shop-classic .sc-notfound__form button {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  cursor: pointer;
+  border: 0;
+  background: var(--sf-red);
+  color: #fff;
+}
+
+.sf-skin-shop-classic .sc-notfound__form button:hover {
+  background: var(--sf-red-hover);
+}
+
+.sf-skin-shop-classic .sc-notfound__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 0.3rem;
+  border-top: 1px solid var(--sf-border);
+  padding-top: 0.85rem;
+  width: 100%;
+  font-size: 0.76rem;
+}
+
+.sf-skin-shop-classic .sc-notfound__home {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 700;
+  color: var(--sf-red);
+}
+
+.sf-skin-shop-classic .sc-notfound__credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--sf-muted);
+}
+
+/* ---------- shop-classic: static pages (P10) ---------- */
+
+/* FAQ accordion */
+.sf-skin-shop-classic .wb-canvas [data-widget="accordion"] > div,
+.sf-skin-shop-classic .sc-faq {
+  border-radius: var(--sf-radius-lg);
+}
+
+.sf-skin-shop-classic .sc-faq__item {
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-md);
+  background: var(--sf-surface);
+  overflow: hidden;
+}
+
+.sf-skin-shop-classic .sc-faq__item + .sc-faq__item {
+  margin-top: 0.55rem;
+}
+
+.sf-skin-shop-classic .sc-faq__q {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 0.7rem 0.85rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-align: start;
+  color: var(--sf-navy);
+}
+
+.sf-skin-shop-classic .sc-faq__item.is-open .sc-faq__q {
+  color: var(--sf-red);
+}
+
+.sf-skin-shop-classic .sc-faq__a {
+  padding: 0 0.85rem 0.8rem;
+  font-size: 0.8rem;
+  line-height: 2;
+  color: var(--sf-muted-strong);
+}
+
+/* contact info cards */
+.sf-skin-shop-classic .wb-canvas .rounded-2xl.border.border-border.bg-card {
+  border-color: var(--sf-border);
+  border-radius: var(--sf-radius-md);
+  background: var(--sf-surface);
+  box-shadow: none;
+  padding: 0.85rem;
+}
+
+.sf-skin-shop-classic .wb-canvas .rounded-2xl.border.border-border.bg-card .bg-primary\/10 {
+  background: rgba(6, 80, 163, 0.08);
+  color: var(--sf-blue);
+  border-radius: var(--sf-radius-sm);
+}
+
+/* map + forms keep the classic frame */
+.sf-skin-shop-classic .wb-canvas iframe {
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-md);
+}
+
+.sf-skin-shop-classic .wb-canvas .wb-field {
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-sm);
+  background: var(--sf-surface);
+  padding: 0.55rem 0.7rem;
+  font-size: 0.8rem;
+  color: var(--sf-navy);
+}
+
+.sf-skin-shop-classic .wb-canvas .wb-field:focus {
+  border-color: var(--sf-blue);
+  outline: 2px solid rgba(6, 80, 163, 0.14);
+}
+
+.sf-skin-shop-classic .wb-canvas .wb-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--sf-muted-strong);
+}
+
+.sf-skin-shop-classic .wb-canvas .wb-btn-primary {
+  border-radius: var(--sf-radius-sm);
+  background: var(--sf-red);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.sf-skin-shop-classic .wb-canvas .wb-btn-primary:hover {
+  background: var(--sf-red-hover);
+}
+
+/* counters (about) */
+.sf-skin-shop-classic .wb-canvas .grid.gap-3.rounded-2xl {
+  border-color: var(--sf-border);
+  background: var(--sf-surface);
+}
+
+/* team cards */
+.sf-skin-shop-classic .wbx-quotes-doodle,
+.sf-skin-shop-classic .wb-canvas blockquote {
+  border-color: var(--sf-border);
+  border-radius: var(--sf-radius-md);
+  background: var(--sf-surface);
+}
+
+.sf-skin-shop-classic .sc-page-head {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  text-align: center;
+}
+
+.sf-skin-shop-classic .sc-page-head h1 {
+  font-size: clamp(1.2rem, 1rem + 0.9vw, 1.6rem);
+  font-weight: 800;
+  color: var(--sf-navy);
+}
+
+.sf-skin-shop-classic .sc-page-head p {
+  font-size: 0.82rem;
+  line-height: 2;
+  color: var(--sf-muted-strong);
+}

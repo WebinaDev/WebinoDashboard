@@ -12,6 +12,7 @@ import { activeThemeSlug } from "@/builder/public-document"
 import { ClassicContactPage, ClassicFaqPage } from "@/themes/ecommerce-classic/components/classic-info-pages"
 import { extractFaq, faqJsonLd, htmlToText, isImportedBuilderHtml, parseContactText } from "@/themes/ecommerce-classic/lib/faq-extract"
 import { isClassicStorefront } from "@/lib/storefront-theme"
+import { shopClassicContactDocument, shopClassicFaqDocument } from "@/builder/templates/shop-classic"
 
 export const revalidate = 60
 
@@ -86,8 +87,26 @@ export default async function Page({ route, searchParams }: { route: ResolvedSit
   }
 
   const page = await fetchPublicItem<CmsPage>(`/api/v1/public/pages/${encodeURIComponent(slug)}`)
+  // «کلاسیک» (shop-classic) ships designed FAQ/contact documents, so both pages have
+  // the reference layout even before the merchant saves them from the builder.
+  const wantedSlug = decodeURIComponent(slug).toLowerCase()
+  const shopClassicDoc =
+    !page || !hasOwnDocument(page.builder_published)
+      ? FAQ_SLUGS.has(wantedSlug)
+        ? shopClassicFaqDocument()
+        : CONTACT_SLUGS.has(wantedSlug)
+          ? shopClassicContactDocument()
+          : null
+      : null
+  if (shopClassicDoc && (await activeThemeSlug()) === "shop-classic") {
+    return (
+      <ThemeSlot kind="single_page" tokens={{ title: page?.title ?? "", body: "", excerpt: page?.title ?? "" }} runtime={{ siteName: page?.title }}>
+        <StorefrontDocument document={shopClassicDoc} runtime={{ siteName: page?.title ?? "", query: widgetQuery(searchParams) }} />
+      </ThemeSlot>
+    )
+  }
   // No contact page yet: every theme (shop, poet/magazine, blog…) gets the native contact template, never a soft 404.
-  if (!page && CONTACT_SLUGS.has(decodeURIComponent(slug).toLowerCase())) {
+  if (!page && CONTACT_SLUGS.has(wantedSlug)) {
     return <ClassicContactPage title="تماس با ما" fallback={{ phones: [], emails: [] }} />
   }
   if (!page) {

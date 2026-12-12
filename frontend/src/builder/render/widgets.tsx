@@ -153,6 +153,7 @@ const ClassicPromoTrio = dynamic(() => import("@/themes/ecommerce-classic/compon
 const ClassicRecentlyViewed = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicRecentlyViewed))
 const ClassicSpecialBanners = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicSpecialBanners))
 const ClassicStoryStrip = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicStoryStrip))
+const ShopClassicSiteNotFound = dynamic(() => import("@/themes/shop-classic/components/pages/classic-not-found").then((m) => m.ClassicSiteNotFound))
 const ShopClassicCartPage = dynamic(() => import("@/themes/shop-classic/components/cart/classic-cart").then((m) => m.ClassicCartPage))
 const ShopClassicProductPage = dynamic(() => import("@/themes/shop-classic/components/product/classic-product").then((m) => m.ClassicProductPage))
 const ShopClassicArchiveBar = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveBar))
@@ -461,7 +462,7 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "account-dashboard":
       return <WidgetIntro widget={widget}><AccountDashboardWidget /></WidgetIntro>
     case "classic-not-found":
-      return <ClassicNotFound />
+      return runtime.themeSlug === "shop-classic" ? <ShopClassicSiteNotFound /> : <ClassicNotFound />
     case "classic-order-track":
       return <ClassicOrderTrack />
     case "classic-compare":

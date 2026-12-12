@@ -3,11 +3,19 @@ import Link from "next/link"
 import { PublishedDocument, activeThemeSlug } from "@/builder/public-document"
 import { ThemeSlot } from "@/builder/theme/ThemeSlot"
 import { classicNotFoundDocument } from "@/builder/templates/classic"
+import { shopClassicNotFoundPageDocument } from "@/builder/templates/shop-classic"
 import { isClassicStorefront } from "@/lib/storefront-theme"
 import { getServerTranslations } from "@/lib/server-translations"
 
 export default async function SiteNotFound() {
   const theme = await activeThemeSlug()
+  if (theme === "shop-classic") {
+    return (
+      <ThemeSlot kind="not_found" context={{ notFound: true }}>
+        <PublishedDocument document={shopClassicNotFoundPageDocument()} />
+      </ThemeSlot>
+    )
+  }
   if (isClassicStorefront(theme)) {
     return (
       <ThemeSlot kind="not_found" context={{ notFound: true }}>
