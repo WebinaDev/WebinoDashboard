@@ -28,6 +28,13 @@ concurrency:
 
 jobs:
   backend:
+    # The registered runner exposes ONE workspace directory to every job, and each
+    # job deletes backend/vendor and frontend/node_modules before checking out. Running
+    # two jobs at once therefore destroys the other's install mid-build (this is exactly
+    # how the composer-install and stack-bring-up failures happened). Serialise them.
+    concurrency:
+      group: gate-runner-workspace
+      cancel-in-progress: false
     name: Backend (phpunit, isolated sqlite)
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 60
@@ -135,6 +142,13 @@ jobs:
           fi
 
   frontend:
+    # The registered runner exposes ONE workspace directory to every job, and each
+    # job deletes backend/vendor and frontend/node_modules before checking out. Running
+    # two jobs at once therefore destroys the other's install mid-build (this is exactly
+    # how the composer-install and stack-bring-up failures happened). Serialise them.
+    concurrency:
+      group: gate-runner-workspace
+      cancel-in-progress: false
     name: Frontend (typecheck, tests, build)
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 60
@@ -210,6 +224,13 @@ jobs:
   # it is to prove which failures this branch introduced. Anything in `branch - base`
   # is a regression and must be fixed; the rest is pre-existing and reported as such.
   backend-base-vs-branch:
+    # The registered runner exposes ONE workspace directory to every job, and each
+    # job deletes backend/vendor and frontend/node_modules before checking out. Running
+    # two jobs at once therefore destroys the other's install mid-build (this is exactly
+    # how the composer-install and stack-bring-up failures happened). Serialise them.
+    concurrency:
+      group: gate-runner-workspace
+      cancel-in-progress: false
     name: Backend (base vs branch full-suite diff)
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 120
@@ -255,7 +276,13 @@ jobs:
           echo "base EXIT=$?"
           grep -oE 'FAILED  Tests\\[A-Za-z]+\\[A-Za-z]+' "$RUNNER_TEMP/base.log" \
             | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/base-failed.txt" || true
-          wc -l < "$RUNNER_TEMP/base-failed.txt"
+          echo "base failing classes: $(wc -l < "$RUNNER_TEMP/base-failed.txt")"
+          # A base run that never reached phpunit (install/DB/boot error) yields an
+          # empty failure list, which would make every branch failure look like a
+          # regression this branch introduced. Refuse to compare in that case.
+          tail -30 "$RUNNER_TEMP/base.log"
+          grep -qE '^\s+Tests:' "$RUNNER_TEMP/base.log" \
+            || { echo "::error::base run did not produce a phpunit summary — comparison aborted"; exit 1; }
 
       - name: Full suite on branch
         run: |
@@ -266,7 +293,9 @@ jobs:
           echo "branch EXIT=$?"
           grep -oE 'FAILED  Tests\\[A-Za-z]+\\[A-Za-z]+' "$RUNNER_TEMP/branch.log" \
             | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/branch-failed.txt" || true
-          wc -l < "$RUNNER_TEMP/branch-failed.txt"
+          echo "branch failing classes: $(wc -l < "$RUNNER_TEMP/branch-failed.txt")"
+          grep -qE '^\s+Tests:' "$RUNNER_TEMP/branch.log" \
+            || { echo "::error::branch run did not produce a phpunit summary — comparison aborted"; tail -30 "$RUNNER_TEMP/branch.log"; exit 1; }
 
       - name: Diff the two failure sets and publish
         if: always()
@@ -307,18 +336,18 @@ jobs:
 
   # Item 5: real browser tests, desktop and mobile, against a live stack.
   #
-  # This stands up the project's own compose stack on the runner — its own
-  # postgres/redis containers with throwaway volumes — so no existing database is
-  # touched. The frontend talks to the API over INTERNAL_API_URL inside the compose
-  # network; Playwright drives it from the host through the published port.
-  #
-  # The specs assert honest behaviour rather than a fixed store: an empty catalog
-  # renders an empty state, an unconfigured story feed renders no strip. They skip
-  # only when the stack (or the admin credentials needed by the builder spec) is
-  # absent, and report every skip as a run annotation.
+  # Isolation: the API runs against a sqlite file under $RUNNER_TEMP — never the
+  # project's configured database, and no postgres/redis container is involved. The
+  # file is created, migrated and removed inside this job. Next.js dev already
+  # proxies /api/* to the backend (next.config `rewrites`), so the shopper-facing
+  # origin the browser sees is a single port with real data behind it.
   e2e-browser:
     name: Browser (Playwright, desktop + mobile)
     runs-on: [self-hosted, webinodashboard-test-server]
+    # One physical workspace per runner: see the note on the backend job.
+    concurrency:
+      group: gate-runner-workspace
+      cancel-in-progress: false
     timeout-minutes: 60
     steps:
       - name: Reclaim the workspace from previous docker runs
@@ -330,71 +359,95 @@ jobs:
         with:
           clean: true
 
+      - name: Resolve php image
+        run: |
+          IMG=$(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php | head -1 | awk '{print $2}')
+          test -n "$IMG" || { echo "no php image on runner"; exit 1; }
+          echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
+
       - name: Node
         run: |
           NODE=$(find /opt -maxdepth 5 -type f -name node -path '*node*bin*' 2>/dev/null | head -1)
           test -n "$NODE" || { echo "no node found under /opt"; exit 1; }
           echo "$(dirname "$NODE")" >> "$GITHUB_PATH"
 
-      - name: Write throwaway stack secrets
+      - name: Composer install
         run: |
-          # Generated per run, never printed, never committed. These configure the
-          # disposable compose stack only.
-          POSTGRES_PASSWORD=$(openssl rand -hex 16)
-          REDIS_PASSWORD=$(openssl rand -hex 16)
-          APP_KEY=$(openssl rand -base64 32 | tr -d '\n')
-          {
-            echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
-            echo "REDIS_PASSWORD=$REDIS_PASSWORD"
-            echo "WEB_HTTP_PORT=3180"
-          } > .env
-          # backend/.env is gitignored; the compose backend reads it via env_file.
-          {
-            echo "APP_NAME=webino-e2e"
-            echo "APP_ENV=local"
-            echo "APP_KEY=base64:$APP_KEY"
-            echo "APP_DEBUG=true"
-            echo "DB_CONNECTION=pgsql"
-            echo "DB_HOST=db"
-            echo "DB_PORT=5432"
-            echo "DB_DATABASE=webino_e2e"
-            echo "DB_USERNAME=webino"
-            echo "DB_PASSWORD=$POSTGRES_PASSWORD"
-            echo "REDIS_HOST=redis"
-            echo "REDIS_PASSWORD=$REDIS_PASSWORD"
-            echo "CACHE_STORE=redis"
-            echo "SESSION_DRIVER=redis"
-            echo "QUEUE_CONNECTION=sync"
-          } > backend/.env
-          git status --porcelain | head   # must show nothing tracked as modified
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            composer install --no-interaction --prefer-dist --no-progress
 
-      - name: Bring up the disposable stack
+      - name: Create the throwaway database
         run: |
-          docker compose up -d --build db redis backend frontend
-          echo "waiting for the frontend to answer on :3180"
-          for i in $(seq 1 60); do
-            if curl -fsS -o /dev/null http://127.0.0.1:3180/ ; then echo "up after ${i}0s-ish"; ok=1; break; fi
-            sleep 5
+          # sqlite is already the default connection (config/database.php), so this
+          # only needs a file and a key. No server, no credentials, no shared state.
+          DB_FILE="$RUNNER_TEMP/e2e.sqlite"
+          touch "$DB_FILE"
+          echo "E2E_DB=$DB_FILE" >> "$GITHUB_ENV"
+          echo "E2E_APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/e2e.env" <<EOF
+          APP_NAME=webino-e2e
+          APP_ENV=local
+          APP_KEY=base64:$(openssl rand -base64 32)
+          APP_DEBUG=true
+          APP_URL=http://127.0.0.1:3080
+          DB_CONNECTION=sqlite
+          DB_DATABASE=$DB_FILE
+          CACHE_STORE=array
+          SESSION_DRIVER=file
+          QUEUE_CONNECTION=sync
+          EOF
+          chmod 600 "$RUNNER_TEMP/e2e.env"
+
+      - name: Migrate the throwaway database
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -v "$RUNNER_TEMP/e2e.env:/tmp/e2e.env:ro" \
+            -e APP_ENV=local -w /app "$PHP_IMAGE" \
+            sh -lc 'set -a; . /tmp/e2e.env; set +a; php artisan migrate --force --no-interaction'
+
+      - name: Start the API
+        run: |
+          docker run -d --name e2e-api --user "$(id -u):$(id -g)" \
+            -v "$PWD/backend:/app" -v "$RUNNER_TEMP/e2e.env:/tmp/e2e.env:ro" \
+            -p 8080:8080 -w /app "$PHP_IMAGE" \
+            sh -lc 'set -a; . /tmp/e2e.env; set +a; php artisan serve --host=0.0.0.0 --port=8080'
+          for i in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/api/v1/health/metrics; then
+              echo "api up"; ok=1; break
+            fi
+            sleep 3
           done
-          test "${ok:-0}" = "1" || { docker compose logs --tail=120 backend frontend; exit 1; }
-          docker compose ps
+          test "${ok:-0}" = "1" || { docker logs e2e-api | tail -40; exit 1; }
 
-      - name: Install frontend deps and browsers
+      - name: Install frontend deps and browser
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium || npx playwright install chromium
 
+      - name: Start the storefront
+        working-directory: frontend
+        env:
+          API_PROXY_TARGET: http://127.0.0.1:8080
+          NEXT_PUBLIC_API_URL: ""
+        run: |
+          nohup npx next dev -p 3080 -H 0.0.0.0 > "$RUNNER_TEMP/next.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3080/; then echo "storefront up"; ok=1; break; fi
+            sleep 5
+          done
+          test "${ok:-0}" = "1" || { tail -60 "$RUNNER_TEMP/next.log"; exit 1; }
+
       - name: Run browser specs
         working-directory: frontend
         env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3180
-          PLAYWRIGHT_HTML_REPORT: "off"
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3080
         run: |
           set +e
-          npx playwright test e2e/classic-storefront.spec.ts --reporter=line,json > "$RUNNER_TEMP/e2e.json" 2>&1
+          npx playwright test e2e/classic-storefront.spec.ts --reporter=line > "$RUNNER_TEMP/e2e.log" 2>&1
           echo "EXIT=$?"
-          cat "$RUNNER_TEMP/e2e.json"
+          cat "$RUNNER_TEMP/e2e.log"
 
       - name: Publish browser results as a commit comment
         if: always()
@@ -404,32 +457,28 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set +e
-          F="$RUNNER_TEMP/e2e.json"
+          F="$RUNNER_TEMP/e2e.log"
           [ -f "$F" ] || { echo "no e2e output"; exit 0; }
           python3 - "$F" "$RUNNER_TEMP/e2e-body.json" <<'PYJSON'
           import json, re, sys
-          raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-          # The reporter mixes line output with one JSON document; pull the JSON out.
-          start = raw.find('{')
-          stats = {}
-          try:
-              doc = json.loads(raw[start:]) if start >= 0 else {}
-              stats = doc.get("stats") or {}
-          except Exception:
-              stats = {}
-          lines = [l for l in raw.splitlines() if re.search(r"\b(passed|failed|skipped|flaky)\b", l)]
-          head = ("**Browser (desktop + mobile):** "
-                  + (f"{stats.get('expected', '?')} passed, {stats.get('unexpected', '?')} failed, "
-                     f"{stats.get('skipped', '?')} skipped" if stats else "counts unavailable"))
-          body = "<!-- e2e-run -->\n" + head + "\n\n```\n" + "\n".join(lines[-80:]) + "\n```"
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          m = re.search(r"(\d+) passed", text)
+          fl = re.search(r"(\d+) failed", text)
+          sk = re.search(r"(\d+) skipped", text)
+          head = "**Browser (desktop + mobile):** " \
+                 + (m.group(1) if m else "?") + " passed, " \
+                 + (fl.group(1) if fl else "0") + " failed, " \
+                 + (sk.group(1) if sk else "0") + " skipped"
+          body = "<!-- e2e-run -->\n" + head + "\n\n```\n" + text[-40000:] + "\n```"
           open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"body": body[:60000]}))
           PYJSON
           curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
             --data @"$RUNNER_TEMP/e2e-body.json" -o /dev/null -w "e2e_comment=%{http_code}\n"
 
-      - name: Tear down and drop volumes
+      - name: Tear down
         if: always()
         run: |
-          docker compose down -v --remove-orphans || true
-          rm -f .env backend/.env
+          docker rm -f e2e-api 2>/dev/null || true
+          pkill -f "next dev" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/e2e.sqlite" "$RUNNER_TEMP/e2e.env"
