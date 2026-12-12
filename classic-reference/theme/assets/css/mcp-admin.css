@@ -1,0 +1,227 @@
+/* iShop MCP admin page — MCP-only pieces on top of ishop-tools.css tokens. */
+
+/* Copy rows (endpoint, one-time key, URL) */
+.ishop-mcp-copy-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ishop-mcp .ishop-mcp-code {
+    flex: 1;
+    min-width: 0;
+    display: block;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--it-border);
+    border-radius: var(--it-radius-sm);
+    background: var(--it-surface-alt);
+    color: var(--it-text);
+    font-size: 12.5px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-all;
+    direction: ltr;
+    text-align: left;
+}
+
+.ishop-mcp .ishop-mcp-copy.is-copied {
+    border-color: var(--it-success-line);
+    color: var(--it-success);
+}
+
+/* One-time key snippets */
+.ishop-mcp-new-key {
+    padding-top: 4px;
+}
+
+.ishop-mcp-snippet {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ishop-mcp-snippet__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ishop-mcp-snippet__head small {
+    font-weight: 400;
+    font-size: 12px;
+}
+
+/* Quick guide */
+.ishop-mcp .it-steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: it-step;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ishop-mcp .it-steps li {
+    position: relative;
+    margin: 0;
+    padding-right: 38px;
+    line-height: 1.9;
+    counter-increment: it-step;
+}
+
+.ishop-mcp .it-steps li::before {
+    content: counter(it-step);
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--it-primary-soft);
+    color: var(--it-primary);
+    font-size: 12.5px;
+    font-weight: 800;
+}
+
+.it-modes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+}
+
+.it-mode {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 14px;
+    border: 1px solid var(--it-border);
+    border-radius: var(--it-radius-sm);
+    background: var(--it-surface-alt);
+}
+
+.ishop-mcp .it-mode p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.9;
+    color: var(--it-text-soft);
+}
+
+/* Fieldsets */
+.ishop-mcp fieldset.it-field {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.ishop-mcp fieldset.it-field legend {
+    padding: 0;
+    margin-bottom: 8px;
+}
+
+/* Approval requests */
+.ishop-mcp-request {
+    border: 1px solid var(--it-border);
+    border-radius: var(--it-radius);
+    background: var(--it-surface);
+    overflow: hidden;
+    transition: opacity .2s ease;
+}
+
+.ishop-mcp-request.is-done {
+    opacity: .7;
+}
+
+.ishop-mcp-request__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--it-border);
+    background: var(--it-surface-alt);
+}
+
+.ishop-mcp-request__head .it-inline .it-icon {
+    color: #98a1b2;
+}
+
+.ishop-mcp-request__body {
+    padding: 14px 16px;
+}
+
+.ishop-mcp-request__body .it-notice {
+    margin-bottom: 12px;
+}
+
+.ishop-mcp-preview {
+    max-height: 260px;
+}
+
+.ishop-mcp-request__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 0 16px 14px;
+}
+
+/* Activity log */
+.ishop-mcp-log td {
+    vertical-align: top;
+}
+
+.ishop-mcp .ishop-mcp-error {
+    color: var(--it-danger);
+}
+
+/* Connection test result */
+.ishop-mcp-test-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ishop-mcp-test-steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: var(--it-radius-sm);
+    background: var(--it-surface-alt);
+    font-size: 13px;
+}
+
+.ishop-mcp-test-steps li .it-icon {
+    margin-top: 3px;
+}
+
+.ishop-mcp-test-steps li.is-ok .it-icon { color: var(--it-success); }
+.ishop-mcp-test-steps li.is-warn .it-icon { color: var(--it-warning); }
+.ishop-mcp-test-steps li.is-fail .it-icon { color: var(--it-danger); }
+
+@media (max-width: 782px) {
+    .ishop-mcp-copy-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .ishop-mcp-request__head,
+    .ishop-mcp-request__foot {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
