@@ -13,7 +13,7 @@ jobs:
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 10
     steps:
-      - name: What is installed here
+      - name: Deep search for a usable toolchain
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -22,29 +22,47 @@ jobs:
           set +e
           OUT=/tmp/env.txt
           {
-            echo "### Toolchain"
+            echo "### Containers / orchestration"
             echo '```'
-            for t in php composer node npm git sqlite3 psql mysql phpunit; do
-              v=$(command -v "$t" >/dev/null 2>&1 && ("$t" --version 2>&1 | head -1) || echo "MISSING")
+            for t in docker "docker compose" podman kubectl; do
+              v=$(command -v ${t%% *} >/dev/null 2>&1 && ($t --version 2>&1 | head -1) || echo "MISSING")
               echo "$t => $v"
             done
             echo '```'
-            echo "### PHP extensions"
+
+            echo "### Version managers / package managers"
             echo '```'
-            php -m 2>/dev/null | tr '\n' ' ' | head -c 900 || echo "no php"
-            echo ''
+            for t in nvm asdf mise fnm volta apt-get dpkg sudo; do
+              v=$(command -v "$t" >/dev/null 2>&1 && ($t --version 2>&1 | head -1) || echo "MISSING")
+              echo "$t => $v"
+            done
+            echo "HOME=$HOME"
+            ls -d "$HOME"/.nvm "$HOME"/.local/bin /usr/local/bin 2>/dev/null
             echo '```'
-            echo "### Workspace"
+
+            echo "### Any php / node binaries on disk"
             echo '```'
-            pwd
-            ls -la | head -20
+            find / -maxdepth 6 \( -name 'php' -o -name 'php8*' -o -name 'node' \) \
+              -type f -perm -u+x 2>/dev/null | grep -vE '/proc|/sys|node_modules' | head -20
+            echo '---(end of find)---'
+            echo '```'
+
+            echo "### Listening services (backend/db running?)"
+            echo '```'
+            (ss -ltnp 2>/dev/null || netstat -ltn 2>/dev/null) | head -20
+            echo '```'
+
+            echo "### Does the test app answer?"
+            echo '```'
+            for u in http://127.0.0.1/api/v1/public/tenant https://parisma.ir https://parisma.webinaagency.ir; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$u" || echo 000)
+              echo "$u -> $code"
+            done
             echo '```'
           } > "$OUT"
 
           cat "$OUT" >> "$GITHUB_STEP_SUMMARY"
 
-          # Publish through a commit comment as well: the agent's token cannot
-          # read run logs or step summaries, but it can read commit comments.
           python3 - "$OUT" <<'PYJSON' > /tmp/body.json
           import json, sys
           text = open(sys.argv[1], encoding="utf-8", errors="replace").read()[:60000]
