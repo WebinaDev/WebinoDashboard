@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl"
 
 import { LoginForm } from "@/components/login-04/login-form"
 import { api } from "@/lib/api"
+import { isClassicStorefront } from "@/lib/storefront-theme"
 import type { ClassicThemeSettings } from "@/kernel/theme-types"
 import { ClassicLogin } from "@/themes/ecommerce-classic/components/classic-login"
 
@@ -44,7 +45,7 @@ export default function LoginPage() {
     }
   }, [])
 
-  const classic = tenant?.active_theme_slug === "ecommerce-classic" && isStorefrontNext(next)
+  const classic = isClassicStorefront(tenant?.active_theme_slug) && isStorefrontNext(next)
 
   if (!classic) {
     return (

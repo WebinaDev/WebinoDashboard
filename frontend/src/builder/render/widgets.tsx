@@ -5,6 +5,7 @@ import "./doodle-widgets.css"
 import "./hero-widget.css"
 
 import { useMenuTree } from "@/lib/nav-menus"
+import { isClassicStorefront } from "@/lib/storefront-theme"
 import DOMPurify from "dompurify"
 import { Heart, ShieldCheck, Sparkles, Star, Truck } from "lucide-react"
 import dynamic from "next/dynamic"
@@ -221,7 +222,7 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
   const runtime = useBuilderRuntime()
   const locale = useLocale()
   const editing = Boolean(editor)
-  const classic = runtime.themeSlug === "ecommerce-classic"
+  const classic = isClassicStorefront(runtime.themeSlug)
   const runtimeLocale = locale
   switch (widget.type) {
     case "heading":
@@ -992,7 +993,7 @@ function ProductGridInner({ widget, editing }: { widget: WidgetNode; editing: bo
   const runtime = useBuilderRuntime()
   const params = useSearchParams()
   // Archive grid seeds SSR with per_page=48; fetch the same window so CatalogSeed matches.
-  const classic = runtime.themeSlug === "ecommerce-classic"
+  const classic = isClassicStorefront(runtime.themeSlug)
   const catalog = useCatalog(classic && !runtime.loopDocument ? Math.max(limit, 48) : limit)
   const sort = params.get("sort") ?? "new"
   const category = params.get("category") || runtime.categorySlug || ""

@@ -4,6 +4,7 @@ import CataloguePage from "@/kernel/pages/CataloguePage"
 import { getSiteTypeSlug } from "@/kernel/cafe-catalogue-data"
 import type { ResolvedSiteRoute } from "@/kernel/types"
 import { StorefrontBody, StorefrontDocument, activeThemeSlug, loadPublishedPage } from "@/builder/public-document"
+import { isClassicStorefront } from "@/lib/storefront-theme"
 import { ThemeSlot } from "@/builder/theme/ThemeSlot"
 import {
   classicAccountDocument,
@@ -55,7 +56,7 @@ export default async function Page({
     if (route.path === "product/:slug" && route.params?.slug) redirect(`/catalogue/${encodeURIComponent(route.params.slug)}`)
     redirect("/menu?cart=open")
   }
-  const classic = (await activeThemeSlug().catch(() => null)) === "ecommerce-classic"
+  const classic = isClassicStorefront(await activeThemeSlug().catch(() => null))
   if (route.path === "product/:slug") {
     // Route params keep percent-encoding for non-ASCII slugs; widgets compare against the decoded catalog slug.
     const slug = route.params?.slug ? safeDecode(route.params.slug) : undefined

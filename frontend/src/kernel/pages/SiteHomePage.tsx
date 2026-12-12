@@ -3,6 +3,7 @@ import { getServerTranslations } from "@/lib/server-translations"
 
 import { StorefrontBody, loadPublishedPage } from "@/builder/public-document"
 import { classicHomeDocument } from "@/builder/templates/classic"
+import { shopClassicHomeDocument } from "@/builder/templates/shop-classic"
 import { Button } from "@/components/ui/button"
 
 import CataloguePage from "@/kernel/pages/CataloguePage"
@@ -53,9 +54,14 @@ export default async function SiteHomePage() {
     return <CataloguePage />
   }
 
+  // «کلاسیک» (shop-classic) ships its own reference home composition; the legacy
+  // classic themes keep the original fallback untouched.
+  const themeSlug = home?.tenant?.active_theme_slug
+  const fallbackHome = themeSlug === "shop-classic" ? shopClassicHomeDocument() : classicHomeDocument()
+
   const built = await StorefrontBody({
     slug: "home",
-    fallback: classicHomeDocument(),
+    fallback: fallbackHome,
     runtime: {
       siteName: home?.tenant?.name,
       themeSlug: home?.tenant?.active_theme_slug,

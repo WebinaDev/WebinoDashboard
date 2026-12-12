@@ -11,6 +11,7 @@ import { SiteEmptyState } from "@/themes/shared/content/SiteEmptyState"
 import { activeThemeSlug } from "@/builder/public-document"
 import { ClassicContactPage, ClassicFaqPage } from "@/themes/ecommerce-classic/components/classic-info-pages"
 import { extractFaq, faqJsonLd, htmlToText, isImportedBuilderHtml, parseContactText } from "@/themes/ecommerce-classic/lib/faq-extract"
+import { isClassicStorefront } from "@/lib/storefront-theme"
 
 export const revalidate = 60
 
@@ -99,7 +100,7 @@ export default async function Page({ route, searchParams }: { route: ResolvedSit
   const nativeKind = FAQ_SLUGS.has(rawSlug) ? "faq" : CONTACT_SLUGS.has(rawSlug) ? "contact" : null
   if (nativeKind && !hasOwnDocument(page.builder_published)) {
     const theme = await activeThemeSlug()
-    if (theme === "ecommerce-classic" || theme === "ecommerce-default") {
+    if (isClassicStorefront(theme) || theme === "ecommerce-default") {
       const source = [page.body ?? "", documentHtml(page.builder_published)].join("\n")
       if (nativeKind === "faq") {
         const items = extractFaq(page.body).length ? extractFaq(page.body) : extractFaq(documentHtml(page.builder_published))

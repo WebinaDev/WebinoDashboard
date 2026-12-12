@@ -5,6 +5,7 @@ import { activeThemeSlug } from "@/builder/public-document"
 import { getServerTranslations, resolveServerLocale } from "@/lib/server-translations"
 import { formatDate, normalizeUiLocale } from "@/lib/locale"
 import { ClassicBlogArchive, ClassicBlogSingle } from "@/themes/ecommerce-classic/components/classic-blog"
+import { isClassicStorefront } from "@/lib/storefront-theme"
 import { SiteContentDetail } from "@/themes/shared/content/SiteContentDetail"
 import { SiteContentGrid } from "@/themes/shared/content/SiteContentGrid"
 import { SiteEmptyState } from "@/themes/shared/content/SiteEmptyState"
@@ -58,7 +59,7 @@ export default async function Page({ route }: { route: ResolvedSiteRoute }) {
   const t = await getServerTranslations("site")
   const locale = await resolveServerLocale()
   const theme = await activeThemeSlug()
-  const useClassic = theme === "ecommerce-classic" || theme === "ecommerce-default"
+  const useClassic = isClassicStorefront(theme) || theme === "ecommerce-default"
   const slug = decodeBlogSlug(route.params?.slug)
 
   if (slug) {

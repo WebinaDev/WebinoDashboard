@@ -231,7 +231,7 @@ export function storefrontStyleCss(
 ): string {
   const isolate = shellIsolationCss(branding)
   // Classic storefront only — extra skin tokens on top of isolation.
-  if (themeSlug !== "ecommerce-classic") {
+  if (themeSlug !== "ecommerce-classic" && themeSlug !== "shop-classic") {
     // Magazine / builder academies (and other non-classic shells) still need
     // expressive brand atmosphere — otherwise pages look like blank chrome.
     if (themeSlug === "magazine-default" || themeSlug === "resume-default" || !themeSlug) {
@@ -246,7 +246,11 @@ export function storefrontStyleCss(
   const pink = p.primary
   const pinkHover = p.accent
   const navy = p.navy ?? p.secondary
-  const scopes = [".sf-shell.sf-skin-classic", ".sf-classic", ".wb-canvas.sf-skin-classic"]
+  const classicScopes =
+    themeSlug === "shop-classic"
+      ? [".sf-shell.sf-skin-shop-classic", ".sf-shop", ".wb-canvas.sf-skin-shop-classic"]
+      : [".sf-shell.sf-skin-classic", ".sf-classic", ".wb-canvas.sf-skin-classic"]
+  const scopes = classicScopes
   const scope = scopes.join(", ")
   // A descendant selector must be appended to EVERY scope item. `${scope} .x` on a
   // comma list only scopes the last item and turns the others into bare matches —
@@ -254,12 +258,20 @@ export function storefrontStyleCss(
   const within = (descendant: string) => scopes.map((s) => `${s} ${descendant}`).join(", ")
   // Must mirror the dark selector in parity.css: storefront scheme attribute only,
   // never the dashboard/OS `html.dark` class.
-  const darkScope = [
-    '.sf-shell.sf-skin-classic[data-sf-scheme="dark"]',
-    '[data-sf-scheme="dark"] .sf-classic',
-    '[data-sf-scheme="dark"] .wb-canvas.sf-skin-classic',
-    '.wb-canvas.sf-skin-classic[data-sf-scheme="dark"]',
-  ].join(", ")
+  const darkScope = (themeSlug === "shop-classic"
+    ? [
+        '.sf-shell.sf-skin-shop-classic[data-sf-scheme="dark"]',
+        '[data-sf-scheme="dark"] .sf-shop',
+        '[data-sf-scheme="dark"] .wb-canvas.sf-skin-shop-classic',
+        '.wb-canvas.sf-skin-shop-classic[data-sf-scheme="dark"]',
+      ]
+    : [
+        '.sf-shell.sf-skin-classic[data-sf-scheme="dark"]',
+        '[data-sf-scheme="dark"] .sf-classic',
+        '[data-sf-scheme="dark"] .wb-canvas.sf-skin-classic',
+        '.wb-canvas.sf-skin-classic[data-sf-scheme="dark"]',
+      ]
+  ).join(", ")
 
   const fontSize = Number(typo.font_size ?? 14)
   const lineHeight = Number(typo.line_height ?? 1.7)

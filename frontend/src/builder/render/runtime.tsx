@@ -4,6 +4,7 @@ import { createContext, useContext } from "react"
 
 import { DEFAULT_GLOBALS, type BuilderGlobals } from "../globals"
 import type { RuntimeContext } from "../types"
+import { isClassicStorefront } from "@/lib/storefront-theme"
 
 const Runtime = createContext<RuntimeContext>({})
 const Globals = createContext<BuilderGlobals>(DEFAULT_GLOBALS)
@@ -26,5 +27,5 @@ export function useBuilderGlobals(): BuilderGlobals {
 
 /** True when the active storefront theme is ecommerce-classic (deep chrome + card anatomy). */
 export function useIsClassicSkin(): boolean {
-  return useContext(Runtime).themeSlug === "ecommerce-classic"
+  return isClassicStorefront(useContext(Runtime).themeSlug)
 }
