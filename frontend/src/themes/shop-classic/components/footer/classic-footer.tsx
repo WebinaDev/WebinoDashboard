@@ -34,19 +34,17 @@ export async function ClassicFooter({
     { key: "igap", label: "آی‌گپ", href: footer.social_igap },
   ].filter((s) => String(s.href ?? "").trim())
 
-  const services =
-    Array.isArray(footer.service_badges) && footer.service_badges.length
-      ? footer.service_badges.map((s) => ({
-          title: String(s.title ?? ""),
-          text: String(s.text ?? ""),
-          icon: String(s.icon ?? "badge"),
-        }))
-      : [
-          { title: "ارسال سریع", text: "تحویل اکسپرس", icon: "truck" },
-          { title: "پرداخت امن", text: "امکان پرداخت اقساطی", icon: "card" },
-          { title: "ضمانت بازگشت", text: "۷ روز ضمانت بازگشت کالا", icon: "shield" },
-          { title: "اصالت کالا", text: "تضمین اصالت و اورجینال بودن", icon: "badge" },
-        ]
+  // Service badges are promises about *this* store (delivery speed, return
+  // window, authenticity). There is no honest default, so an unset list renders
+  // no badge row; the client already guards with `services.length`. The merchant
+  // adds their own from «تنظیمات قالب» → فوتر → نشان‌های خدمات.
+  const services = (Array.isArray(footer.service_badges) ? footer.service_badges : [])
+    .map((s) => ({
+      title: String(s.title ?? ""),
+      text: String(s.text ?? ""),
+      icon: String(s.icon ?? "badge"),
+    }))
+    .filter((s) => s.title || s.text)
 
   const linkColumns = (footer.footer_links ?? [])
     .map((col) => ({

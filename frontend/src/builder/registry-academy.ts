@@ -109,7 +109,10 @@ export const ACADEMY_WIDGETS: WidgetDef[] = [
         image: "",
         imageAlt: "",
         layout: "split",
-        stats: "۱۳+|سال تجربه\n۵۰۰+|زبان‌آموز\n۴.۹|رضایت",
+        // No default stats: experience years, learner counts and ratings are
+        // claims about one particular business. The hero hides the row when
+        // empty (academy-widgets.tsx: `stats.length ? …`).
+        stats: "",
         tone: "blush",
         fullBleed: true,
         motion: true,

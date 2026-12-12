@@ -1,0 +1,156 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+
+import {
+  shopClassicAboutDocument,
+  shopClassicBrandIdentityDocument,
+  shopClassicContactDocument,
+  shopClassicFaqDocument,
+  SHOP_CLASSIC_PAGE_TEMPLATES,
+} from "./templates/shop-classic.ts"
+import type { BuilderDocument, SectionNode, WidgetNode } from "./types.ts"
+
+/**
+ * Contract: the shared «کلاسیک» defaults may never carry a business fact that
+ * belongs to one particular store — address, phone, e-mail, map pin, social
+ * handle, team member, honour or statistic. An empty setting must render
+ * nothing instead. These values were previously hardcoded and shipped to every
+ * new tenant.
+ */
+const FAKE_FACTS = [
+  "۰۲۱-۹۱۰۰۱۰۱۰",
+  "۹۱۰۰۱۰۱۱",
+  "آرژانتین",
+  "الوند",
+  "برج نگین",
+  "ولیعصر",
+  "نبش کوچه بهار",
+  "info@example.com",
+  "ساسان مهرابی",
+  "ستاره بیاتی",
+  "مجتبی حیدری",
+  "نازنین جلالی",
+  "ستاره خدابخش",
+  "صدا و سیما",
+  "سازمان استاندارد",
+  "سازمان فرهنگ و ارشاد",
+  "سال تجربه",
+  "سفارش موفق",
+  "رضایت مشتریان",
+  "t.me/",
+  "wa.me/",
+  "x.com/",
+  "instagram.com/",
+]
+
+function widgets(doc: BuilderDocument): WidgetNode[] {
+  const out: WidgetNode[] = []
+  const walk = (sections: SectionNode[]) => {
+    for (const s of sections) {
+      for (const c of s.columns) {
+        for (const w of c.widgets) out.push(w)
+      }
+    }
+  }
+  walk(doc.sections)
+  return out
+}
+
+function props(doc: BuilderDocument): string {
+  return JSON.stringify(widgets(doc).map((w) => ({ type: w.type, props: w.props })))
+}
+
+test("no shipped «کلاسیک» template embeds a hardcoded business fact", () => {
+  const docs: [string, BuilderDocument][] = [
+    ["home", SHOP_CLASSIC_PAGE_TEMPLATES.find((t) => t.slug === "home")!.document],
+    ["faq", shopClassicFaqDocument()],
+    ["contact", shopClassicContactDocument()],
+    ["about", shopClassicAboutDocument()],
+    ["brand", shopClassicBrandIdentityDocument()],
+    ["not-found", SHOP_CLASSIC_PAGE_TEMPLATES.find((t) => t.slug === "not-found")!.document],
+    ["cart", SHOP_CLASSIC_PAGE_TEMPLATES.find((t) => t.slug === "cart")!.document],
+    ["checkout", SHOP_CLASSIC_PAGE_TEMPLATES.find((t) => t.slug === "checkout")!.document],
+    ["account", SHOP_CLASSIC_PAGE_TEMPLATES.find((t) => t.slug === "account")!.document],
+  ]
+
+  for (const [slug, doc] of docs) {
+    const blob = props(doc)
+    for (const fake of FAKE_FACTS) {
+      assert.ok(!blob.includes(fake), `template «${slug}» still ships the hardcoded value «${fake}»`)
+    }
+  }
+})
+
+test("an empty contact payload renders no contact details at all", () => {
+  const doc = shopClassicContactDocument()
+  const byType = (t: string) => widgets(doc).filter((w) => w.type === t)
+
+  assert.equal(byType("icon-box").length, 0, "no address/phone/mail/hours card without settings")
+  assert.equal(byType("social-icons").length, 0, "no social handles without settings")
+  assert.equal(byType("map").length, 0, "no map (and no fallback Tehran pin) without coordinates")
+  assert.ok(byType("form").length === 1, "the contact form itself is not business data and stays")
+})
+
+test("contact details come from the tenant settings, not from defaults", () => {
+  const doc = shopClassicContactDocument({
+    phones: "۰۲۱-۱۲۳۴۵۶۷۸\n۰۲۱-۸۷۶۵۴۳۲۱",
+    email: "hello@real-shop.test",
+    address: "نشانی واقعی فروشگاه",
+    hours: "۹ تا ۱۷",
+    socials: { telegram: "https://t.me/real_shop", instagram: "" },
+  })
+  const ws = widgets(doc)
+  const blob = JSON.stringify(ws.map((w) => w.props))
+
+  assert.ok(blob.includes("hello@real-shop.test"))
+  assert.ok(blob.includes("نشانی واقعی فروشگاه"))
+  assert.ok(blob.includes("۰۲۱-۱۲۳۴۵۶۷۸"))
+
+  const mail = ws.find((w) => w.id === "w_contact_mail")
+  assert.equal(mail?.props.href, "mailto:hello@real-shop.test")
+
+  // `tel:` targets need ASCII digits; the Persian digits in `support_phone` must
+  // not leak into the href, otherwise the link is dead on mobile.
+  const phone = ws.find((w) => w.id === "w_contact_phone")
+  const href = String(phone?.props.href ?? "")
+  assert.ok(href.startsWith("tel:"), "phone card links to a dial target")
+  assert.equal(href, "tel:02112345678", "Persian digits are transliterated for the dialer")
+})
+
+test("socials are filtered: empty handles and non-http values never render", () => {
+  const doc = shopClassicContactDocument({
+    socials: { telegram: "https://t.me/real_shop", instagram: "", x: "javascript:alert(1)" },
+  })
+  const social = widgets(doc).find((w) => w.type === "social-icons")
+  assert.ok(social)
+  const items = social.props.items as { network: string; href: string }[]
+  assert.deepEqual(items, [{ network: "telegram", href: "https://t.me/real_shop" }])
+})
+
+test("an empty about payload drops stats, honours and team sections", () => {
+  const doc = shopClassicAboutDocument()
+  const types = widgets(doc).map((w) => w.type)
+  assert.ok(!types.includes("counter"), "no invented statistics")
+  assert.ok(!types.includes("testimonials"), "no invented team roster")
+  assert.equal(widgets(doc).filter((w) => w.type === "icon-box").length, 0, "no invented honours")
+  assert.ok(doc.sections.some((s) => s.id === "sec_about_head"), "the page still has a heading")
+})
+
+test("about repeaters render only what the tenant supplied", () => {
+  const doc = shopClassicAboutDocument({
+    stats: [{ value: "5", label: "سال فعالیت" }, { value: "", label: "ناقص" }],
+    honours: [{ title: "لوح واقعی", text: "مرجع واقعی" }],
+    team: [{ name: "نام واقعی", role: "سمت واقعی" }, { name: "", role: "بی‌نام" }],
+  })
+  const ws = widgets(doc)
+
+  const counter = ws.find((w) => w.type === "counter")
+  assert.equal((counter!.props.items as unknown[]).length, 1, "a row with no value is dropped")
+
+  const team = ws.find((w) => w.type === "testimonials")
+  const members = team!.props.items as { name: string }[]
+  assert.equal(members.length, 1, "a member with no name is dropped")
+  assert.equal(members[0].name, "نام واقعی")
+
+  assert.equal(ws.filter((w) => w.type === "icon-box").length, 1)
+})

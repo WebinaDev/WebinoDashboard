@@ -6,6 +6,7 @@ import { StorefrontDocument } from "@/builder/public-document"
 import { AbSwitch } from "@/builder/render/ab-switch"
 import { ThemeSlot } from "@/builder/theme/ThemeSlot"
 import { isDocument } from "@/builder/tree"
+import type { BuilderDocument } from "@/builder/types"
 import { SiteContentDetail } from "@/themes/shared/content/SiteContentDetail"
 import { SiteEmptyState } from "@/themes/shared/content/SiteEmptyState"
 import { activeThemeSlug } from "@/builder/public-document"
@@ -18,6 +19,11 @@ import {
   shopClassicContactDocument,
   shopClassicFaqDocument,
 } from "@/builder/templates/shop-classic"
+import {
+  aboutInfoFromSettings,
+  contactInfoFromSettings,
+  loadShopClassicSettings,
+} from "@/themes/shop-classic/lib/settings"
 
 export const revalidate = 60
 
@@ -97,18 +103,21 @@ export default async function Page({ route, searchParams }: { route: ResolvedSit
   // «کلاسیک» (shop-classic) ships designed FAQ/contact documents, so both pages have
   // the reference layout even before the merchant saves them from the builder.
   const wantedSlug = decodeURIComponent(slug).toLowerCase()
-  const shopClassicDoc =
-    !page || !hasOwnDocument(page.builder_published)
-      ? FAQ_SLUGS.has(wantedSlug)
-        ? shopClassicFaqDocument()
-        : CONTACT_SLUGS.has(wantedSlug)
-          ? shopClassicContactDocument()
-          : ABOUT_SLUGS.has(wantedSlug)
-            ? shopClassicAboutDocument()
-            : BRAND_SLUGS.has(wantedSlug)
-              ? shopClassicBrandIdentityDocument()
-              : null
-      : null
+  let shopClassicDoc: BuilderDocument | null = null
+  if (!page || !hasOwnDocument(page.builder_published)) {
+    if (FAQ_SLUGS.has(wantedSlug)) {
+      shopClassicDoc = shopClassicFaqDocument()
+    } else if (BRAND_SLUGS.has(wantedSlug)) {
+      shopClassicDoc = shopClassicBrandIdentityDocument()
+    } else if (CONTACT_SLUGS.has(wantedSlug) || ABOUT_SLUGS.has(wantedSlug)) {
+      // Bind to the tenant's own contact facts; an unfilled setting drops its
+      // block rather than showing another store's address, phone or team.
+      const settings = await loadShopClassicSettings()
+      shopClassicDoc = CONTACT_SLUGS.has(wantedSlug)
+        ? shopClassicContactDocument(contactInfoFromSettings(settings))
+        : shopClassicAboutDocument(aboutInfoFromSettings(settings))
+    }
+  }
   if (shopClassicDoc && (await activeThemeSlug()) === "shop-classic") {
     return (
       <ThemeSlot kind="single_page" tokens={{ title: page?.title ?? "", body: "", excerpt: page?.title ?? "" }} runtime={{ siteName: page?.title }}>

@@ -117,8 +117,61 @@ export function shopClassicProductDocument(): BuilderDocument {
 
 /* ---------------------------------------------------- P10 static pages */
 
-const SUPPORT_PHONES = "۰۲۱-۹۱۰۰۱۰۱۰\n۰۲۱-۹۱۰۰۱۰۱۱"
-const CONTACT_ADDRESS = "تهران، میدان آرژانتین، خیابان الوند، برج نگین، طبقه ۵، واحد ۵۰۲"
+/**
+ * What the P10 page templates bind to instead of shipping fake business data.
+ *
+ * Every field is optional and every empty field renders nothing: a fresh tenant
+ * must never see another store's phone number, address, map pin, team or
+ * honours. The real values come from «تنظیمات قالب» → `appearance.footer`
+ * (`StorefrontAppearanceService::defaults()` already ships them empty).
+ */
+export type ShopClassicContactInfo = {
+  /** `support_phone` — free text, may hold several lines. */
+  phones?: string
+  /** `support_phone` split into a `tel:` target (digits and a leading +). */
+  phoneTel?: string
+  email?: string
+  address?: string
+  hours?: string
+  /**
+   * `map_embed` — Neshan/Balad/OSM/Google URL. Honoured by the native contact
+   * page; the builder document deliberately renders no map of its own, because
+   * the `map` widget needs real coordinates and would otherwise pin a location
+   * the merchant never set.
+   */
+  mapEmbed?: string
+  socials?: Record<string, string | undefined>
+}
+
+export type ShopClassicAboutInfo = {
+  lead?: string
+  /** `counter` rows: value + label. Non-numeric values are skipped. */
+  stats?: { value: string; label: string }[]
+  honours?: { title: string; text: string }[]
+  team?: { name: string; role: string }[]
+}
+
+const clean = (value: unknown): string => String(value ?? "").trim()
+
+/**
+ * ASCII digits for a `tel:` target.
+ *
+ * Persian storefronts type phone numbers with Persian (۰-۹) or Arabic (٠-٩)
+ * digits, and `tel:` only works with ASCII — so a number typed the way the
+ * merchant sees it would otherwise produce a dead or empty dial link.
+ */
+function asciiDigits(value: string): string {
+  return value
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+}
+
+/** First phone number in the setting, as a `tel:` href (empty when unusable). */
+function telHref(phones: string): string {
+  const first = clean(phones).split(/\n|\s\/\s|\s،\s/)[0] ?? ""
+  const digits = asciiDigits(first).replace(/[^\d+]/g, "")
+  return digits.replace(/\D/g, "").length >= 6 ? `tel:${digits}` : ""
+}
 
 /** P10 · سوالات متداول — reference FAQ questions + real answers, FAQ schema on. */
 export function shopClassicFaqDocument(): BuilderDocument {
@@ -157,44 +210,57 @@ export function shopClassicFaqDocument(): BuilderDocument {
   ])
 }
 
-/** P10 · تماس با ما — reference info cards, socials and the exact form placeholders. */
-export function shopClassicContactDocument(): BuilderDocument {
-  return doc([
+/**
+ * P10 · تماس با ما — reference info-card layout, bound to the tenant's real
+ * contact details. A card whose setting is empty is omitted, so nothing is
+ * ever invented: no default phone, address, map pin, e-mail or social handle.
+ */
+export function shopClassicContactDocument(
+  info: ShopClassicContactInfo = {},
+): BuilderDocument {
+  const phones = clean(info.phones)
+  const email = clean(info.email)
+  const address = clean(info.address)
+  const hours = clean(info.hours)
+  const tel = clean(info.phoneTel) || telHref(phones)
+
+  const cards: WidgetNode[] = []
+  if (address) {
+    cards.push(w("w_contact_addr", "icon-box", { icon: "location", title: "دفتر مرکزی", text: address, layout: "side" }))
+  }
+  if (email) {
+    cards.push(w("w_contact_mail", "icon-box", { icon: "mail", title: "ایمیل", text: email, href: `mailto:${email}`, layout: "side" }))
+  }
+  if (hours) {
+    cards.push(w("w_contact_hours", "icon-box", { icon: "clock", title: "ساعت پاسخگویی", text: hours, layout: "side" }))
+  }
+
+  const contactRow: WidgetNode[] = []
+  if (phones) {
+    contactRow.push(w("w_contact_phone", "icon-box", { icon: "phone", title: "شماره های تماس", text: phones, ...(tel ? { href: tel } : {}), layout: "side" }))
+  }
+  const socials = Object.entries(info.socials ?? {})
+    .map(([network, href]) => ({ network, href: clean(href) }))
+    .filter((s) => s.href && /^https?:\/\//i.test(s.href))
+  if (socials.length) {
+    contactRow.push(w("w_contact_socials", "social-icons", { items: socials }))
+  }
+
+  const sections: SectionNode[] = [
     sec("sec_contact_head", [
       col("col_contact_head", 12, [
         w("w_contact_title", "heading", { text: "تماس با ما", tag: "h1" }),
         w("w_contact_lead", "text", { text: "برای پیگیری سفارش، مشاوره خرید یا همکاری با ما از راه‌های زیر در ارتباط باشید." }),
       ]),
     ], true),
-    sec("sec_contact_cards", [
-      col("col_contact_addr", 6, [
-        w("w_contact_addr", "icon-box", { icon: "location", title: "دفتر مرکزی", text: CONTACT_ADDRESS, layout: "side" }),
-      ]),
-      col("col_contact_shop", 6, [
-        w("w_contact_shop", "icon-box", { icon: "map", title: "فروشگاه", text: "تهران، خیابان ولیعصر، نبش کوچه بهار، پلاک ۱۲۴", layout: "side" }),
-      ]),
-      col("col_contact_mail", 6, [
-        w("w_contact_mail", "icon-box", { icon: "mail", title: "ایمیل", text: "info@example.com", href: "mailto:info@example.com", layout: "side" }),
-      ]),
-      col("col_contact_hours", 6, [
-        w("w_contact_hours", "icon-box", { icon: "clock", title: "ساعت پاسخگویی", text: "شنبه تا پنج شنبه ۸:۰۰ الی ۱۶:۰۰", layout: "side" }),
-      ]),
-    ]),
-    sec("sec_contact_phones", [
-      col("col_contact_phone", 6, [
-        w("w_contact_phone", "icon-box", { icon: "phone", title: "شماره های تماس", text: SUPPORT_PHONES, layout: "side" }),
-      ]),
-      col("col_contact_socials", 6, [
-        w("w_contact_socials", "social-icons", {
-          items: [
-            { network: "telegram", href: "https://t.me/" },
-            { network: "whatsapp", href: "https://wa.me/" },
-            { network: "x", href: "https://x.com/" },
-            { network: "instagram", href: "https://instagram.com/" },
-          ],
-        }),
-      ]),
-    ]),
+  ]
+  if (cards.length) {
+    sections.push(sec("sec_contact_cards", cards.map((widget, i) => col(`col_${widget.id}`, 6, [widget]))))
+  }
+  if (contactRow.length) {
+    sections.push(sec("sec_contact_phones", contactRow.map((widget) => col(`col_${widget.id}`, 6, [widget]))))
+  }
+  sections.push(
     sec("sec_contact_form", [
       col("col_contact_form", 7, [
         w("w_contact_form", "form", {
@@ -207,62 +273,91 @@ export function shopClassicContactDocument(): BuilderDocument {
           showEmail: false,
         }),
       ]),
-      col("col_contact_map", 5, [
-        w("w_contact_map", "map", { lat: "35.7562792", lng: "51.218427", zoom: 15, height: 320, address: CONTACT_ADDRESS, shadow: true }),
-      ]),
+      // No map in the default document: the `map` widget needs real lat/lng and
+      // falls back to a hardcoded Tehran pin when they are missing, which would
+      // show a fabricated location. The merchant can drop in a map widget with
+      // their own coordinates (or use `appearance.footer.map_embed`, which the
+      // native contact page honours), but we never guess.
     ]),
-  ])
+  )
+
+  return doc(sections)
 }
 
-/** P10 · درباره ما — reference honors + team with editable repeaters. */
-export function shopClassicAboutDocument(): BuilderDocument {
-  return doc([
+/**
+ * P10 · درباره ما — reference layout (lead → stats → honours → team) with every
+ * repeater bound to the tenant's own content.
+ *
+ * Stats, honours and team members are business facts, so there is no default
+ * set: an empty or missing list drops its section instead of inventing numbers,
+ * awards or people. The lead sentence is a neutral description of what the
+ * storefront *is* (an online shop), never a claim about its history.
+ */
+export function shopClassicAboutDocument(info: ShopClassicAboutInfo = {}): BuilderDocument {
+  const lead = clean(info.lead) || "فروشگاه آنلاین ما با تمرکز بر اصالت کالا، قیمت شفاف و پشتیبانی واقعی، تجربه خرید مطمئن را برای شما ساده می‌کند."
+
+  const stats = (info.stats ?? [])
+    .map((row) => ({ value: clean(row?.value), label: clean(row?.label) }))
+    .filter((row) => row.value && row.label)
+
+  const honours = (info.honours ?? [])
+    .map((row) => ({ title: clean(row?.title), text: clean(row?.text) }))
+    .filter((row) => row.title || row.text)
+
+  const team = (info.team ?? [])
+    .map((row) => ({ name: clean(row?.name), role: clean(row?.role) }))
+    .filter((row) => row.name)
+
+  const sections: SectionNode[] = [
     sec("sec_about_head", [
       col("col_about_head", 12, [
         w("w_about_title", "heading", { text: "درباره ما", tag: "h1" }),
-        w("w_about_lead", "text", { text: "ما یک فروشگاه آنلاین کالای دیجیتال هستیم که با تمرکز بر اصالت کالا، قیمت منصفانه و پشتیبانی واقعی، تجربه خرید مطمئن را برای شما ساده می‌کند." }),
+        w("w_about_lead", "text", { text: lead }),
       ]),
     ], true),
-    sec("sec_about_stats", [
-      col("col_about_stats", 12, [
-        w("w_about_stats", "counter", {
-          items: [
-            { value: "12", label: "سال تجربه", suffix: "" },
-            { value: "850", label: "برند معتبر", suffix: "" },
-            { value: "240", label: "هزار سفارش موفق", suffix: "" },
-            { value: "98", label: "درصد رضایت مشتریان", suffix: "٪" },
-          ],
-        }),
+  ]
+
+  if (stats.length) {
+    sections.push(
+      sec("sec_about_stats", [
+        col("col_about_stats", 12, [
+          w("w_about_stats", "counter", { items: stats.map((row) => ({ ...row, suffix: "" })) }),
+        ]),
       ]),
-    ]),
-    sec("sec_about_honors", [
-      col("col_about_honors", 12, [
-        w("w_about_honors_title", "heading", { text: "افتخارات", tag: "h2" }),
-        w("w_about_honors", "icon-box", { icon: "badge", title: "لوح تقدیر", text: "سازمان صدا و سیما — سال ۱۳۹۹", layout: "top" }),
-        w("w_about_honors_2", "icon-box", { icon: "badge", title: "جایزه بهترین کیفیت", text: "سازمان استاندارد ملی — سال ۱۴۰۰", layout: "top" }),
-        w("w_about_honors_3", "icon-box", { icon: "badge", title: "لوح برنده", text: "سازمان صدا و سیما — سال ۱۴۰۱", layout: "top" }),
-        w("w_about_honors_4", "icon-box", { icon: "badge", title: "سیمرغ", text: "سازمان فرهنگ و ارشاد — سال ۱۴۰۲", layout: "top" }),
+    )
+  }
+
+  if (honours.length) {
+    sections.push(
+      sec("sec_about_honors", [
+        col("col_about_honors", 12, [
+          w("w_about_honors_title", "heading", { text: "افتخارات", tag: "h2" }),
+          ...honours.map((row, i) =>
+            w(`w_about_honors_${i + 1}`, "icon-box", { icon: "badge", title: row.title, text: row.text, layout: "top" }),
+          ),
+        ]),
       ]),
-    ]),
-    sec("sec_about_team", [
-      col("col_about_team", 12, [
-        w("w_about_team_title", "heading", { text: "اعضای تیم", tag: "h2" }),
-        w("w_about_team", "testimonials", {
-          title: "",
-          source: "manual",
-          limit: 5,
-          layout: "grid",
-          items: [
-            { name: "ساسان مهرابی", text: "بنیان‌گذار فروشگاه", role: "مدیریت و موسس" },
-            { name: "ستاره بیاتی", text: "راهبردی برند و کمپین‌ها", role: "مدیریت مارکتینگ" },
-            { name: "مجتبی حیدری", text: "توسعه تیم و فرهنگ سازمانی", role: "مدیریت منابع انسانی" },
-            { name: "نازنین جلالی", text: "راهبری تیم فروش", role: "مدیر ارشد فروش" },
-            { name: "ستاره خدابخش", text: "شفافیت مالی و گزارش‌ها", role: "مدیر حسابداری" },
-          ],
-        }),
+    )
+  }
+
+  if (team.length) {
+    sections.push(
+      sec("sec_about_team", [
+        col("col_about_team", 12, [
+          w("w_about_team_title", "heading", { text: "اعضای تیم", tag: "h2" }),
+          w("w_about_team", "testimonials", {
+            title: "",
+            source: "manual",
+            limit: Math.min(24, team.length),
+            layout: "grid",
+            items: team.map((row) => ({ name: row.name, text: row.role, role: row.role })),
+          }),
+        ]),
       ]),
-    ]),
-  ])
+    )
+  }
+
+  return doc(sections)
 }
 
 /** P10 · ۴۰۴ — reference search + countdown + two footer links. */

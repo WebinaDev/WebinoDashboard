@@ -53,4 +53,38 @@ class ThemeCatalogTest extends TestCase
         $this->assertNotNull($legacy);
         $this->assertSame('کلاسیک (نسخه قدیمی)', $legacy['name_fa']);
     }
+
+    /**
+     * The setup API used to advertise `SiteTypeProfiles::$profile['theme']` while
+     * `applySiteType()` installed `ThemeCatalog::resolveDefaultSlug()`. For
+     * «coffee» those disagreed (`ecommerce-starter` vs `shop-classic`), so the
+     * dashboard told the merchant one thing and created another. Whatever the
+     * API reports as `default_theme_slug` must be the theme a new site gets.
+     */
+    public function test_advertised_default_theme_matches_the_theme_a_new_site_receives(): void
+    {
+        foreach (array_keys(\App\Kernel\SiteTypeProfiles::all()) as $slug) {
+            $advertised = ThemeCatalog::suggestedDefaultForSiteType($slug);
+            $applied = ThemeCatalog::resolveDefaultSlug($slug, null);
+
+            $this->assertNotNull($advertised, "site type «{$slug}» advertises no default theme");
+            $this->assertSame(
+                $advertised,
+                $applied,
+                "site type «{$slug}» advertises «{$advertised}» but a new site gets «{$applied}»"
+            );
+            $this->assertTrue(
+                ThemeCatalog::isAllowedForSiteType((string) $advertised, $slug),
+                "advertised theme «{$advertised}» is not allowed for site type «{$slug}»"
+            );
+        }
+    }
+
+    /** «coffee» is a shop vertical, not a second café type: it builds a storefront. */
+    public function test_coffee_type_resolves_to_the_shop_theme_not_the_cafe_theme(): void
+    {
+        $this->assertSame('shop-classic', ThemeCatalog::suggestedDefaultForSiteType('coffee'));
+        $this->assertNotSame('cafe-starter', ThemeCatalog::suggestedDefaultForSiteType('coffee'));
+        $this->assertSame('cafe-starter', ThemeCatalog::suggestedDefaultForSiteType('cafe'));
+    }
 }

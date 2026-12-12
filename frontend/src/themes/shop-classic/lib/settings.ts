@@ -2,6 +2,7 @@ import { cache } from "react"
 
 import { apiServer } from "@/lib/api-server"
 import type { ClassicThemeSettings } from "@/kernel/theme-types"
+import type { ShopClassicAboutInfo, ShopClassicContactInfo } from "@/builder/templates/shop-classic"
 
 /**
  * Server-side read of the tenant's «تنظیمات قالب» (shop/storefront-appearance).
@@ -45,6 +46,44 @@ export function textOf(
   const texts = (settings as { texts?: Record<string, Record<string, string>> }).texts
   const value = texts?.[group]?.[key]
   return typeof value === "string" && value.trim() ? value : fallback
+}
+
+/**
+ * Tenant settings → «کلاسیک» static-page bindings.
+ *
+ * The P10 documents (`shopClassicContactDocument`, `shopClassicAboutDocument`)
+ * take plain data and render nothing for an empty field. This adapter is the
+ * only place that knows which appearance keys feed them, so a merchant who has
+ * not filled in «تنظیمات قالب» gets an honest, empty page — never the previous
+ * hardcoded shop address, phone list, e-mail, team or honours.
+ */
+export function contactInfoFromSettings(settings: ShopClassicSettings): ShopClassicContactInfo {
+  const footer = section<NonNullable<ClassicThemeSettings["footer"]>>(settings, "footer")
+  const socials: Record<string, string> = {}
+  for (const key of ["instagram", "telegram", "twitter", "whatsapp", "facebook", "bale", "eitaa", "rubika", "soroush", "igap"] as const) {
+    const href = String(footer[`social_${key}`] ?? "").trim()
+    if (href) socials[key] = href
+  }
+
+  return {
+    phones: footer.support_phone,
+    email: footer.support_email,
+    address: footer.address,
+    hours: footer.support_hours,
+    mapEmbed: footer.map_embed,
+    socials,
+  }
+}
+
+/**
+ * About-page repeaters. There is no settings section for a team roster or an
+ * awards list yet, so these resolve to empty arrays and the sections are
+ * omitted — see `shopClassicAboutDocument`. `footer.about` supplies the lead
+ * paragraph once the merchant writes one.
+ */
+export function aboutInfoFromSettings(settings: ShopClassicSettings): ShopClassicAboutInfo {
+  const footer = section<NonNullable<ClassicThemeSettings["footer"]>>(settings, "footer")
+  return { lead: footer.about }
 }
 
 /** Reference design tokens (navy / crimson / neutral scale / radii / shadow). */
