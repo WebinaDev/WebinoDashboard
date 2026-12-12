@@ -13,12 +13,17 @@ jobs:
           sudo rm -rf backend/vendor 2>/dev/null || true
       - uses: actions/checkout@v4
         with:
-          ref: 5f9176a
           clean: true
       - name: Resolve php image
         run: |
           IMG=$(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php | head -1 | awk '{print $2}')
           echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
+      - name: Check out the base commit
+        run: |
+          git fetch --depth 1 origin 5f9176a4f02e19e20af164ed58e8017ac93615ab
+          git checkout -f 5f9176a4f02e19e20af164ed58e8017ac93615ab
+          git log --oneline -1
+
       - name: Composer
         run: docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" composer install --no-interaction --prefer-dist --no-progress
       - name: Run the three suites
