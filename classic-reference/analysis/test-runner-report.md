@@ -39,7 +39,7 @@ So every run uses a fresh in-memory database. No migration, seed or reset reache
 real database. Staging a `.env` was tried and **reverted**: it overrode these values
 and turned 177 failures into 971.
 
-## Results (this branch, commit f6bbd2d)
+## Results (this branch, commit 2201608)
 
 | Job | Step | Result |
 | --- | --- | --- |
