@@ -182,10 +182,12 @@ function LiveSearch({
   settings,
   onNavigate,
   compact = false,
+  copy = DEFAULT_HEADER_COPY,
 }: {
   settings: HeaderSettings
   onNavigate?: () => void
   compact?: boolean
+  copy?: HeaderCopy
 }) {
   const router = useRouter()
   const [query, setQuery] = useState("")
@@ -642,7 +644,7 @@ export function ClassicHeaderClient({
               ) : null}
             </Link>
           </div>
-          <LiveSearch settings={settings} />
+          <LiveSearch settings={settings} copy={copy} />
           <div className="sc-header__actions">
             <Link href="/account" className="sc-header__account" aria-label="حساب کاربری">
               <span className="sc-header__icon-pill">
@@ -791,7 +793,7 @@ export function ClassicHeaderClient({
                 <IconClose size={20} />
               </button>
             </div>
-            <LiveSearch settings={settings} compact onNavigate={() => setDrawer(false)} />
+            <LiveSearch settings={settings} compact copy={copy} onNavigate={() => setDrawer(false)} />
             <nav className="sc-drawer__links">
               {navLinks.map((link) => (
                 <Link key={`${link.href}-${link.label}`} href={safeHref(link.href)} onClick={() => setDrawer(false)}>
