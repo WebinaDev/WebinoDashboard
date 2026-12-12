@@ -160,3 +160,34 @@ test("about repeaters render only what the tenant supplied", () => {
 
   assert.equal(ws.filter((w) => w.type === "icon-box").length, 1)
 })
+
+/**
+ * Item 3 of the batch: the «کلاسیک» template documents are *fallbacks*, rendered only
+ * when a site has no published page of its own. They must never be written over an
+ * existing site's stored documents. This test pins the two properties that make that
+ * true — the template module only ever exports document *builders* (pure functions),
+ * and every consumer reads them behind a "published page first" check.
+ */
+test("template documents are pure builders, never a write path", async () => {
+  const fs = await import("node:fs/promises")
+  const src = await fs.readFile(new URL("./templates/shop-classic.ts", import.meta.url), "utf8")
+
+  // No side effects: building a document must not reach the network or a store.
+  for (const forbidden of ["fetch(", "axios", "localStorage", "document.cookie", "await "]) {
+    assert.ok(!src.includes(forbidden), `templates/shop-classic.ts must stay pure (found ${forbidden})`)
+  }
+
+  // Every export is a factory we call at render time.
+  const exports = [...src.matchAll(/^export function (\w+)\(/gm)].map((m) => m[1])
+  assert.ok(exports.length > 0, "expected document builders to be exported")
+  assert.ok(
+    exports.every((n) => /Document$/.test(n) || n === "SHOP_CLASSIC_PAGE_TEMPLATES"),
+    `unexpected export shape: ${exports.join(", ")}`,
+  )
+
+  // Calling a builder twice must not share mutable state across sites.
+  const a = shopClassicContactDocument()
+  const b = shopClassicContactDocument()
+  assert.notEqual(a, b, "each call must return a fresh document object")
+  assert.deepEqual(a, b, "and identical content")
+})
