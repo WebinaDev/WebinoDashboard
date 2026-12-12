@@ -64,13 +64,13 @@ function Timer({ endInput, large = false }: { endInput?: string; large?: boolean
 
 /* ----------------------------------------------------------- product card */
 
-function AmazingCard({ product, onOpen }: { product: ShopProduct; onOpen: (p: ShopProduct) => void }) {
+export function AmazingCard({ product, onOpen }: { product: ShopProduct; onOpen?: (p: ShopProduct) => void }) {
   const off = product.compare && product.compare > product.price
     ? Math.round(((product.compare - product.price) / product.compare) * 100)
     : 0
   return (
     <div className="sc-amazing-card">
-      <button type="button" className="sc-amazing-card__media" onClick={() => onOpen(product)} aria-label={product.name}>
+      <button type="button" className="sc-amazing-card__media" onClick={() => onOpen?.(product)} aria-label={product.name}>
         {product.image ? <Img src={product.image} alt={product.name} loading="lazy" /> : <span>{product.name.slice(0, 1)}</span>}
         {off > 0 ? <b className="sc-amazing-card__off">{off.toLocaleString("fa-IR")}٪</b> : null}
       </button>

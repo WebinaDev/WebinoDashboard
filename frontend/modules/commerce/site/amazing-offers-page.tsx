@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useEffect, useState } from "react"
 import { useTranslations } from "next-intl"
 
@@ -7,6 +8,10 @@ import type { ShopProduct } from "@/builder/catalog"
 import { StorefrontPageShell } from "@/builder/storefront/storefront-chrome"
 import { StoreProductCard } from "@/builder/storefront/ui"
 import { fetchCatalogPayload } from "@/builder/storefront/use-catalog"
+import { useBuilderRuntime } from "@/builder/render/runtime"
+import { useShopClassicSettings } from "@/themes/shop-classic/lib/settings-client"
+
+const ShopClassicOffersPage = dynamic(() => import("@/themes/shop-classic/components/cart/classic-offers").then((m) => m.ClassicOffersPage))
 
 const PER_PAGE = 24
 const fa = (n: number) => n.toLocaleString("fa-IR")
@@ -43,7 +48,26 @@ function StockBar({ stock }: { stock: number }) {
   )
 }
 
+/** «کلاسیک» offers page keeps the reference header/banner/grid composition. */
+function ShopClassicOffersRoute() {
+  const settings = useShopClassicSettings()
+  return (
+    <ShopClassicOffersPage
+      bannerImage={settings.commerce?.offers_banner_image}
+      bannerMobileImage={settings.commerce?.offers_banner_mobile}
+      bannerHref={settings.commerce?.offers_banner_href}
+      timerEnd={settings.commerce?.offers_timer_end || ""}
+    />
+  )
+}
+
 export default function AmazingOffersPage() {
+  const themeSlug = useBuilderRuntime().themeSlug
+  if (themeSlug === "shop-classic") return <ShopClassicOffersRoute />
+  return <AmazingOffersInner />
+}
+
+function AmazingOffersInner() {
   const t = useTranslations("storefront")
   const [items, setItems] = useState<ShopProduct[]>([])
   const [total, setTotal] = useState(0)

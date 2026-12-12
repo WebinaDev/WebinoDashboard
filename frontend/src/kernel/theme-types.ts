@@ -225,6 +225,11 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     pdp_sold_out_related?: boolean
     pdp_upsell_carousel?: boolean
     pdp_marketing_busy?: boolean
+    /** «جشنواره» banner on /amazing-offers — separate desktop + mobile art. */
+    offers_banner_image?: string
+    offers_banner_mobile?: string
+    offers_banner_href?: string
+    offers_timer_end?: string
   }
   archive?: {
     sidebar_enabled?: boolean
