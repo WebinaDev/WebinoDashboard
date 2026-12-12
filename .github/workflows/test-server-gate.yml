@@ -1,48 +1,76 @@
 name: test-server-gate
+# Batch test gate for the «کلاسیک» work.
+#
+# Runs ONLY on the registered test runner [self-hosted, webinodashboard-test-server].
+# The user's laptop and every other runner are explicitly not permitted.
+#
+# Database safety: backend/phpunit.xml pins DB_CONNECTION=sqlite and
+# DB_DATABASE=:memory:, so the suite runs against an isolated in-memory database.
+# No migrate/seed/reset ever touches a real database here.
 on:
   push:
     branches: [arena/4624cbfa-webinodashboard]
     paths: [".github/workflows/test-server-gate.yml"]
   workflow_dispatch:
+
+concurrency:
+  group: test-server-gate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  env-probe:
-    name: Environment probe
+  frontend:
+    name: Frontend (typecheck, tests, build)
     runs-on: [self-hosted, webinodashboard-test-server]
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
-      - name: Inspect the CI php image by id
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
+      - uses: actions/checkout@v4
+
+      - name: Node version
         run: |
-          set +e
-          OUT=/tmp/env.txt
+          echo "runner node: $(node -v 2>/dev/null || echo none)"
+          echo "bundled node: $(/opt/webinodashboard-runner/externals/node24/bin/node -v 2>/dev/null || echo none)"
+
+      - name: Install
+        working-directory: frontend
+        run: |
+          /opt/webinodashboard-runner/externals/node24/bin/npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        working-directory: frontend
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Builder + unit tests
+        working-directory: frontend
+        run: npm run test:builder
+
+      - name: Widget registry
+        working-directory: frontend
+        run: npm run check:widgets
+
+      - name: Guards (i18n, links, english, nav, auth)
+        working-directory: frontend
+        run: npm run check:guards
+
+      - name: Production build
+        working-directory: frontend
+        run: npm run build
+
+  backend:
+    name: Backend (phpunit on isolated sqlite)
+    runs-on: [self-hosted, webinodashboard-test-server]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (composer, in the CI php image)
+        run: |
           IMG=$(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php | head -1 | awk '{print $2}')
-          {
-            echo "### php image id: $IMG"
-            echo '```'
-            docker run --rm "$IMG" sh -lc '
-              php -v | head -2
-              echo "--- extensions ---"
-              php -m | tr "\n" " "
-              echo
-              echo "--- tools ---"
-              for t in composer phpunit git node npm; do
-                command -v "$t" >/dev/null 2>&1 && echo "$t => $($t --version 2>&1 | head -1)" || echo "$t => MISSING"
-              done
-              echo "--- pdo drivers ---"
-              php -r "print_r(PDO::getAvailableDrivers());" 2>&1
-              echo "--- workdir ---"
-              pwd; ls -la | head -5
-            ' 2>&1 | head -40
-            echo '```'
-          } > "$OUT"
-          cat "$OUT" >> "$GITHUB_STEP_SUMMARY"
-          python3 - "$OUT" <<'PYJSON' > /tmp/body.json
-          import json, sys
-          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()[:60000]
-          print(json.dumps({"body": "<!-- env-probe -->\n" + text}))
-          PYJSON
-          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/commits/$SHA/comments" --data @/tmp/body.json -o /tmp/resp.json -w "comment_http=%{http_code}\n"
+          echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
+          docker run --rm -v "$PWD/backend:/app" -w /app "$IMG" \
+            composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Run the suite (sqlite :memory:, no real database)
+        run: |
+          docker run --rm -v "$PWD/backend:/app" -w /app \
+            -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: \
+            "$PHP_IMAGE" sh -lc 'php artisan config:clear >/dev/null 2>&1; php artisan test --no-ansi'
