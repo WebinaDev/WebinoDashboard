@@ -153,6 +153,13 @@ const ClassicPromoTrio = dynamic(() => import("@/themes/ecommerce-classic/compon
 const ClassicRecentlyViewed = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicRecentlyViewed))
 const ClassicSpecialBanners = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicSpecialBanners))
 const ClassicStoryStrip = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicStoryStrip))
+const ShopClassicArchiveBar = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveBar))
+const ShopClassicArchiveCategories = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveCategories))
+const ShopClassicArchiveSort = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveSort))
+const ShopClassicArchiveFilters = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveFilters))
+const ShopClassicArchiveGrid = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveGrid))
+const ShopClassicArchivePagination = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchivePagination))
+const ShopClassicArchiveTitle = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveTitle))
 const ShopClassicStoryStrip = dynamic(() => import("@/themes/shop-classic/components/home/story-strip").then((m) => m.StoryStrip))
 const ShopClassicAmazingOffers = dynamic(() => import("@/themes/shop-classic/components/home/amazing-offers").then((m) => m.AmazingOffers))
 const ShopClassicPackageBlock = dynamic(() => import("@/themes/shop-classic/components/home/package-taste").then((m) => m.ClassicPackageBlock))
@@ -267,6 +274,9 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
         <HeroWidget widget={widget} />
       )
     case "category-grid":
+      if (runtime.themeSlug === "shop-classic" && propStr(widget.props, "variant", "popular") === "strip") {
+        return <ShopClassicArchiveCategories limit={propNum(widget.props, "limit", 0) || 10} />
+      }
       return classic ? (
         <ClassicIconCategories
           title={propStr(widget.props, "variant", "popular") === "strip" ? undefined : propStr(widget.props, "title", "دسته‌بندی‌های محبوب")}
@@ -333,6 +343,11 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "blog-teasers":
       return <BlogWidget widget={widget} />
     case "filter-panel":
+      if (runtime.themeSlug === "shop-classic") {
+        return (
+          <ShopClassicArchiveFilters />
+        )
+      }
       return <WidgetIntro widget={widget}><FilterWidget editing={editing} /></WidgetIntro>
     case "product-detail":
       return <WidgetIntro widget={widget}><ProductDetail editing={editing} slug={propStr(widget.props, "slug", "") || runtime.productSlug} layout={propStr(widget.props, "layout", "")} /></WidgetIntro>
@@ -659,6 +674,9 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "post-content":
       return <PostPartWidget widget={widget} editing={editing} locale={runtimeLocale} />
     case "breadcrumbs":
+      if (runtime.themeSlug === "shop-classic") {
+        return <ShopClassicArchiveBar trail={propStr(widget.props, "trail", "خانه|/\nفروشگاه|/shop")} />
+      }
       return <BreadcrumbsWidget widget={widget} />
     case "store-header":
       return <StoreHeader widget={widget} siteName={runtime.siteName} logoUrl={runtime.logoUrl} />
@@ -1093,6 +1111,17 @@ function ProductGridInner({ widget, editing }: { widget: WidgetNode; editing: bo
   }, [brand, catalog.products, category, limit, runtime.productSlug, sort, source])
 
   const layout = propStr(widget.props, "layout", showSort ? "grid" : "slider")
+  if (runtime.themeSlug === "shop-classic" && !runtime.loopDocument) {
+    return layout === "grid" ? (
+      <div>
+        <ShopClassicArchiveSort total={catalog.total || products.length} />
+        <ShopClassicArchiveGrid products={products} editing={editing} title={title} />
+        <ShopClassicArchivePagination />
+      </div>
+    ) : (
+      <ShopClassicArchiveGrid products={products} editing={editing} title={title} />
+    )
+  }
   if (classic && !runtime.loopDocument) {
     return layout === "grid" ? (
       <ClassicArchiveGrid products={products} editing={editing} title={title} showSort={showSort} />

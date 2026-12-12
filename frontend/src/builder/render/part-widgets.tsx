@@ -26,6 +26,10 @@ import { previewCoupon, readStoredCoupon, storeCoupon } from "../storefront/coup
 import { useCatalog } from "../storefront/use-catalog"
 import type { WidgetNode } from "../types"
 import { useBuilderRuntime } from "./runtime"
+import dynamic from "next/dynamic"
+
+const ShopClassicArchiveTitle = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveTitle))
+const ShopClassicArchiveSort = dynamic(() => import("@/themes/shop-classic/components/archive/classic-archive").then((m) => m.ClassicArchiveSort))
 import { ProductQueryWidget, splitRows } from "./extra-widgets"
 import { sanitizeBuilderHtml, stripWpShortcodes } from "./sanitize-html"
 import { Img } from "./img"
@@ -199,6 +203,9 @@ export function ArchivePartWidget({ widget, editing }: { widget: WidgetNode; edi
   switch (widget.type) {
     case "archive-title": {
       const name = current?.name || (params.get("q") ? `نتایج «${params.get("q")}»` : propStr(widget.props, "fallback", "فروشگاه"))
+      if (runtime.themeSlug === "shop-classic") {
+        return <ShopClassicArchiveTitle text={name} hint={current?.description ? undefined : countHint(catalog.total)} />
+      }
       return <h1 className="text-xl font-extrabold text-foreground md:text-2xl">{name}</h1>
     }
     case "archive-description": {
@@ -208,6 +215,7 @@ export function ArchivePartWidget({ widget, editing }: { widget: WidgetNode; edi
       return custom ? <p className="text-sm leading-7 text-foreground/75">{custom}</p> : editing ? <Placeholder label="توضیح دسته — نامک|متن در هر خط" /> : null
     }
     case "archive-sort":
+      if (runtime.themeSlug === "shop-classic") return <ShopClassicArchiveSort total={catalog.total} />
       return <ClassicSortTabs editing={editing} total={catalog.total} />
     case "archive-count":
       return <p className="text-xs text-foreground/60">{catalog.total.toLocaleString("fa-IR")} کالا</p>
@@ -227,6 +235,10 @@ export function ArchivePartWidget({ widget, editing }: { widget: WidgetNode; edi
     default:
       return null
   }
+}
+
+function countHint(total: number): string | undefined {
+  return total > 0 ? `${total.toLocaleString("fa-IR")} کالا` : undefined
 }
 
 /** Standalone price filter — writes min_price/max_price to the URL (the archive grid reads them). */

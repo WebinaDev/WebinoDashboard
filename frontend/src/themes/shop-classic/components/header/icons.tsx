@@ -111,3 +111,21 @@ export const IconPhone = (p: IconProps) => <Svg {...p}>
 export const IconArrowUp = (p: IconProps) => <Svg {...p}>
   <path d="M12 20V4M5.5 10.5 12 4l6.5 6.5" />
 </Svg>
+
+export const IconSort = (p: IconProps) => <Svg {...p}>
+  <path d="M4 7h9M4 12h13M4 17h6" />
+  <path d="M17.5 5v14M14.5 16l3 3 3-3" />
+</Svg>
+
+export const IconFilter = (p: IconProps) => <Svg {...p}>
+  <path d="M4 5.5h16l-6.2 7.4v5.6l-3.6 1.6v-7.2L4 5.5Z" />
+</Svg>
+
+export const IconList = (p: IconProps) => <Svg {...p}>
+  <path d="M4 6h3M4 12h3M4 18h3" />
+  <path d="M10 6h10M10 12h10M10 18h10" />
+</Svg>
+
+export const IconCheck = (p: IconProps) => <Svg {...p}>
+  <path d="m5 12.5 4.5 4.5L19 7.5" />
+</Svg>

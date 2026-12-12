@@ -88,19 +88,20 @@ export function shopClassicFooterDocument(_siteName = ""): BuilderDocument {
   ])
 }
 
+/** Reference archive composition (analysis page `shop`). */
 export function shopClassicShopDocument(): BuilderDocument {
   return doc([
+    // مسیر راهنما + شمارنده کالا
     sec("sec_shop_bc", [col("col_shop_bc", 12, [w("w_shop_bc", "breadcrumbs", { trail: "خانه|/\nفروشگاه|/shop" })])], true),
-    sec("sec_shop_cats", [col("col_shop_cats", 12, [w("w_shop_cats", "category-grid", { title: "خرید بر اساس دسته", variant: "strip" })])]),
+    // اسلایدر دسته‌ها
+    sec("sec_shop_cats", [col("col_shop_cats", 12, [w("w_shop_cats", "category-grid", { variant: "strip", limit: 10 })])], true),
+    // ستون فیلتر (سمت راست) + عنوان آرشیو + مرتب‌سازی + گرید + صفحه‌بندی
     sec("sec_shop_grid", [
-      col(
-        "col_filters",
-        3,
-        [w("w_shop_title", "heading", { text: "فروشگاه", tag: "h1" }), w("w_filters", "filter-panel")],
-        12,
-      ),
-      col("col_grid", 9, [w("w_grid", "product-grid", { title: "", limit: 12, source: "all", showSort: true, layout: "slider" })], 12),
+      col("col_filters", 3, [w("w_shop_title", "archive-title", { fallback: "فروشگاه" }), w("w_filters", "filter-panel")], 12),
+      col("col_grid", 9, [w("w_grid", "product-grid", { title: "", limit: 12, source: "all", showSort: true, layout: "grid" })], 12),
     ]),
+    // توضیح آرشیو (دسته/فروشگاه)
+    sec("sec_shop_desc", [col("col_shop_desc", 12, [w("w_shop_desc", "archive-description")])]),
   ])
 }
 
