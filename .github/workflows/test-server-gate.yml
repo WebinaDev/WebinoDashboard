@@ -40,12 +40,6 @@ jobs:
           echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
           echo "resolved php image id: $IMG"
 
-      - name: Stage .env from the example
-        run: |
-          # phpunit.xml supplies every value, but Laravel still probes .env and
-          # emits a warning when it is absent, which pollutes every test result.
-          test -f backend/.env || cp backend/.env.example backend/.env
-
       - name: Composer install
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
