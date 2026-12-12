@@ -46,26 +46,18 @@ jobs:
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
             composer install --no-interaction --prefer-dist --no-progress
 
-      - name: phpunit (my suites, verbose)
+      - name: phpunit (my suites, verbose, full output)
         run: |
           set +e
           # Focused run on the tests this work touches, with full failure output.
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" sh -lc \
-            'php artisan test --no-ansi --env=testing \
+            'php artisan test --no-ansi -v \
                --filter="ThemeCatalogTest|SiteTypeDemoSeederTest|SiteTypeProfilesBlogTest|SiteTypeThemeStabilityTest|EcommerceSiteTypeActivationTest"' \
             > "$RUNNER_TEMP/focus.log" 2>&1
           echo "EXIT=$?"
-          cat "$RUNNER_TEMP/focus.log" | tail -120
+          cat "$RUNNER_TEMP/focus.log"
 
-      - name: phpunit (full)
-        run: |
-          set +e
-          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
-            -v "$PWD/backend:/app" -w /app \
-            "$PHP_IMAGE" sh -lc 'php artisan test --no-ansi --env=testing' > "$RUNNER_TEMP/be.log" 2>&1
-          echo "EXIT=$?"
-          tail -40 "$RUNNER_TEMP/be.log"
 
       - name: Upload full log
         if: always()
