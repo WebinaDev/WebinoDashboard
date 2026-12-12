@@ -1,0 +1,29 @@
+name: test-server-gate
+# Batch test gate for the classic work. Runs ONLY on the registered test runner.
+# Other runners (including the user's laptop) are not permitted.
+on:
+  push:
+    branches: [arena/4624cbfa-webinodashboard]
+    paths: [".github/workflows/test-server-gate.yml"]
+  workflow_dispatch:
+
+jobs:
+  env-probe:
+    name: Environment probe
+    runs-on: [self-hosted, webinodashboard-test-server]
+    timeout-minutes: 10
+    steps:
+      - name: What is installed here
+        run: |
+          set +e
+          echo "--- tool versions ---"
+          for t in php composer node npm git sqlite3 psql mysql phpunit; do
+            v=$(command -v "$t" >/dev/null 2>&1 && ("$t" --version 2>&1 | head -1) || echo "MISSING")
+            echo "$t => $v"
+          done
+          echo "--- php extensions ---"
+          php -m 2>/dev/null | tr '\n' ' ' | head -c 800 || echo "no php"
+          echo
+          echo "--- workspace layout ---"
+          pwd
+          ls -la | head -15
