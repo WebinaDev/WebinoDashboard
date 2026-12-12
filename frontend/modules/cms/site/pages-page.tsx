@@ -12,7 +12,12 @@ import { activeThemeSlug } from "@/builder/public-document"
 import { ClassicContactPage, ClassicFaqPage } from "@/themes/ecommerce-classic/components/classic-info-pages"
 import { extractFaq, faqJsonLd, htmlToText, isImportedBuilderHtml, parseContactText } from "@/themes/ecommerce-classic/lib/faq-extract"
 import { isClassicStorefront } from "@/lib/storefront-theme"
-import { shopClassicContactDocument, shopClassicFaqDocument } from "@/builder/templates/shop-classic"
+import {
+  shopClassicAboutDocument,
+  shopClassicBrandIdentityDocument,
+  shopClassicContactDocument,
+  shopClassicFaqDocument,
+} from "@/builder/templates/shop-classic"
 
 export const revalidate = 60
 
@@ -27,6 +32,8 @@ type CmsPage = {
 
 const FAQ_SLUGS = new Set(["faq", "faqs", "سوالات-متداول", "پرسش-های-متداول"])
 const CONTACT_SLUGS = new Set(["contact", "contact-us", "تماس-با-ما", "ارتباط-با-ما"])
+const ABOUT_SLUGS = new Set(["about", "about-us", "درباره-ما", "درباره"])
+const BRAND_SLUGS = new Set(["logo", "logos", "brand", "brand-identity", "هویت-بصری", "لوگو", "لوگوها"])
 
 /** Collect raw HTML from imported (Elementor) builder documents so FAQ pairs can be parsed. */
 function documentHtml(doc: unknown): string {
@@ -96,7 +103,11 @@ export default async function Page({ route, searchParams }: { route: ResolvedSit
         ? shopClassicFaqDocument()
         : CONTACT_SLUGS.has(wantedSlug)
           ? shopClassicContactDocument()
-          : null
+          : ABOUT_SLUGS.has(wantedSlug)
+            ? shopClassicAboutDocument()
+            : BRAND_SLUGS.has(wantedSlug)
+              ? shopClassicBrandIdentityDocument()
+              : null
       : null
   if (shopClassicDoc && (await activeThemeSlug()) === "shop-classic") {
     return (
