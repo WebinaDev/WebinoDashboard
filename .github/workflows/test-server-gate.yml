@@ -250,12 +250,26 @@ jobs:
 
       - name: Check out the base commit into a sibling directory
         run: |
+          set -eux
           BASE=5f9176a4f02e19e20af164ed58e8017ac93615ab
+          # A worktree left behind by an interrupted run (or a reused RUNNER_TEMP)
+          # makes `git worktree add` fail with "already exists"; clear both sides.
+          git worktree remove --force "$RUNNER_TEMP/base" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/base"
+          git worktree prune
+          # checkout ran with fetch-depth: 0, but the runner's clone may still be
+          # restricted; make sure the object is present before asking for a worktree.
+          git cat-file -e "$BASE^{commit}" 2>/dev/null \
+            || git fetch --no-tags origin "$BASE" 2>/dev/null \
+            || git fetch --no-tags --unshallow origin 2>/dev/null || true
+          git cat-file -e "$BASE^{commit}" || { echo "::error::base commit $BASE not available"; exit 1; }
           git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          test -f "$RUNNER_TEMP/base/backend/composer.lock"
           # The comparison is only meaningful if deps match; fail loudly, do not guess.
           diff -q backend/composer.lock "$RUNNER_TEMP/base/backend/composer.lock" \
-            || { echo "composer.lock differs between base and branch"; exit 1; }
+            || { echo "::error::composer.lock differs between base and branch"; exit 1; }
           echo "BASE_TREE=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+          ls "$RUNNER_TEMP/base/backend" | head
 
       - name: Composer install (shared vendor)
         run: |
@@ -383,33 +397,41 @@ jobs:
           touch "$DB_FILE"
           echo "E2E_DB=$DB_FILE" >> "$GITHUB_ENV"
           echo "E2E_APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
-          cat > "$RUNNER_TEMP/e2e.env" <<EOF
-          APP_NAME=webino-e2e
-          APP_ENV=local
-          APP_KEY=base64:$(openssl rand -base64 32)
-          APP_DEBUG=true
-          APP_URL=http://127.0.0.1:3080
-          DB_CONNECTION=sqlite
-          DB_DATABASE=$DB_FILE
-          CACHE_STORE=array
-          SESSION_DRIVER=file
-          QUEUE_CONNECTION=sync
-          EOF
+          : > "$RUNNER_TEMP/e2e.env"
+          {
+            echo "APP_NAME=webino-e2e"
+            echo "APP_ENV=local"
+            echo "APP_KEY=base64:$(openssl rand -base64 32)"
+            echo "APP_DEBUG=true"
+            echo "APP_URL=http://127.0.0.1:3080"
+            echo "DB_CONNECTION=sqlite"
+            echo "DB_DATABASE=$DB_FILE"
+            echo "CACHE_STORE=array"
+            echo "SESSION_DRIVER=file"
+            echo "QUEUE_CONNECTION=sync"
+            echo "LOG_CHANNEL=stderr"
+          } > "$RUNNER_TEMP/e2e.env"
           chmod 600 "$RUNNER_TEMP/e2e.env"
+          # The database file must be writable by the container user; sqlite creates
+          # sidecar -wal/-shm files next to it.
+          chmod 666 "$DB_FILE"
+          cat "$RUNNER_TEMP/e2e.env" | sed 's/APP_KEY=.*/APP_KEY=<redacted>/' 
 
       - name: Migrate the throwaway database
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            --env-file "$RUNNER_TEMP/e2e.env" \
             -v "$PWD/backend:/app" -v "$RUNNER_TEMP/e2e.env:/tmp/e2e.env:ro" \
-            -e APP_ENV=local -w /app "$PHP_IMAGE" \
-            sh -lc 'set -a; . /tmp/e2e.env; set +a; php artisan migrate --force --no-interaction'
+            -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan migrate --force --no-interaction; code=$?; echo "migrate EXIT=$code"; exit $code'
 
       - name: Start the API
         run: |
           docker run -d --name e2e-api --user "$(id -u):$(id -g)" \
-            -v "$PWD/backend:/app" -v "$RUNNER_TEMP/e2e.env:/tmp/e2e.env:ro" \
+            --env-file "$RUNNER_TEMP/e2e.env" \
+            -v "$PWD/backend:/app" \
             -p 8080:8080 -w /app "$PHP_IMAGE" \
-            sh -lc 'set -a; . /tmp/e2e.env; set +a; php artisan serve --host=0.0.0.0 --port=8080'
+            sh -lc 'php artisan serve --host=0.0.0.0 --port=8080'
           for i in $(seq 1 40); do
             if curl -fsS -o /dev/null http://127.0.0.1:8080/api/v1/health/metrics; then
               echo "api up"; ok=1; break
