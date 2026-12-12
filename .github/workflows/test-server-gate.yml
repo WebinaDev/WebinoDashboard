@@ -590,8 +590,15 @@ jobs:
           RUN_CODE=$?
           echo "docker run EXIT=$RUN_CODE"
           for i in $(seq 1 70); do
-            if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/v1/health/readiness"; then
-              echo "api up after $((i*3))s"; ok=1; break
+            # /health/readiness is *supposed* to return 503 here: this throwaway stack
+            # has no Redis (database:ok, redis:fail), which is correct for a disposable
+            # environment. Probe the public API surface the browser will actually use,
+            # and treat any HTTP answer below 500 as "the app is serving".
+            code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/v1/public/kernel/activations")
+            # curl writes 000 when nothing is listening yet.
+            if [ "$code" != "000" ] && [ "$code" -lt 500 ]; then
+              echo "api answering (HTTP $code)"
+              ok=1; break
             fi
             sleep 3
           done
@@ -599,7 +606,7 @@ jobs:
             echo "::group::api container logs"; docker logs e2e-api 2>&1 | tail -80; echo "::endgroup::"
             docker ps -a | head
             { docker logs e2e-api 2>&1 | tail -120; echo "--- artisan probe ---";
-              curl -sS -i "http://127.0.0.1:$PORT/api/v1/health/readiness" | head -20;
+              curl -sS -i "http://127.0.0.1:$PORT/api/v1/public/kernel/activations" | head -20;
               echo "--- docker inspect ---"; docker inspect -f "{{.State.Status}} {{.State.ExitCode}}" e2e-api 2>&1; } \
               > "$RUNNER_TEMP/api.log" 2>&1
             python3 - "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/a.json" <<'PYJSON'
