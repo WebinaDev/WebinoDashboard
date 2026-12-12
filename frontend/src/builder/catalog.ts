@@ -65,6 +65,27 @@ export type ShopProduct = {
   englishName?: string | null
   /** Visible attribute rows for the «توضیحات تکمیلی» tab (item endpoint). */
   attributes?: Array<{ label: string; value: string; slug?: string }>
+  /**
+   * Product selling mode. `simple` is the default; the others switch the buy box:
+   * `variable` (variants), `external` (buy from a seller), `unavailable` (notify me),
+   * `call` (price on request) and `free`.
+   */
+  productType?: ShopProductType
+  /** Where `external` products send the buyer. */
+  externalUrl?: string | null
+  externalLabel?: string | null
+  /** Price-on-request phone number override. */
+  callNumber?: string | null
+}
+
+export type ShopProductType = "simple" | "variable" | "external" | "unavailable" | "call" | "free"
+
+const PRODUCT_TYPES: ShopProductType[] = ["simple", "variable", "external", "unavailable", "call", "free"]
+
+function readProductType(raw: Record<string, unknown>): ShopProductType | undefined {
+  const meta = raw.meta && typeof raw.meta === "object" ? (raw.meta as Record<string, unknown>) : null
+  const value = String(raw.product_type ?? meta?.product_type ?? "").trim()
+  return (PRODUCT_TYPES as string[]).includes(value) ? (value as ShopProductType) : undefined
 }
 
 export type ShopCategory = {
@@ -394,6 +415,10 @@ export function mapApiProduct(raw: ApiRecord, index: number, storeCurrency?: str
     sku: str(raw.sku) || null,
     englishName: str(raw.english_name) || null,
     attributes: mapAttributeRows(raw.attributes),
+    productType: readProductType(raw),
+    externalUrl: str(raw.external_url) || str((raw.meta as Record<string, unknown> | null)?.external_url) || null,
+    externalLabel: str(raw.external_label) || str((raw.meta as Record<string, unknown> | null)?.external_label) || null,
+    callNumber: str(raw.call_number) || str((raw.meta as Record<string, unknown> | null)?.call_number) || null,
   }
 }
 

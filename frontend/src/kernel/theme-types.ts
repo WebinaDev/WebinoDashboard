@@ -210,6 +210,21 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     product_spec_tab?: boolean
     wishlist_enabled?: boolean
     order_tracking_enabled?: boolean
+    /** «کلاسیک» PDP (reference `single_product_*`). */
+    pdp_warranty_text?: string
+    pdp_notice_content?: string
+    pdp_shipping_min_days?: number
+    pdp_shipping_max_days?: number
+    pdp_partpay_title?: string
+    pdp_partpay_text?: string
+    pdp_partpay_link?: string
+    pdp_partpay_image?: string
+    pdp_description_limit?: number
+    pdp_gallery_thumbs_layout?: "side" | "bottom"
+    pdp_price_chart?: boolean
+    pdp_sold_out_related?: boolean
+    pdp_upsell_carousel?: boolean
+    pdp_marketing_busy?: boolean
   }
   archive?: {
     sidebar_enabled?: boolean
