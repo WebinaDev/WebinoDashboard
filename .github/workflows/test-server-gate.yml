@@ -13,7 +13,7 @@ jobs:
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 10
     steps:
-      - name: Database availability and isolation options
+      - name: Inspect the CI php image
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -22,37 +22,27 @@ jobs:
           set +e
           OUT=/tmp/env.txt
           {
-            echo "### Local postgres"
+            echo "### webina-ci/php83 contents"
             echo '```'
-            pg_isready 2>&1 | head -3
-            psql -w -h 127.0.0.1 -U postgres -c 'select version();' 2>&1 | head -3
-            echo '```'
-
-            echo "### App .env on the runner host (if a checkout is deployed here)"
-            echo '```'
-            for d in /opt /srv /var/www /home; do
-              find "$d" -maxdepth 4 -name '.env' -path '*backend*' 2>/dev/null | head -3
-            done
-            echo '---(end)---'
-            echo '```'
-
-            echo "### Docker can run a throwaway postgres?"
-            echo '```'
-            docker info --format '{{.ServerVersion}} storage={{.Driver}}' 2>&1 | head -2
-            docker images --format '{{.Repository}}:{{.Tag}}' 2>&1 | head -15
-            echo '---(end)---'
+            docker run --rm webina-ci/php83 sh -lc '
+              php -v | head -2
+              echo "--- extensions ---"
+              php -m | tr "\n" " "
+              echo
+              echo "--- tools ---"
+              for t in composer phpunit git node npm; do
+                command -v "$t" >/dev/null 2>&1 && echo "$t => $($t --version 2>&1 | head -1)" || echo "$t => MISSING"
+              done
+              echo "--- app dir ---"
+              ls -la /var/www 2>/dev/null | head
+              echo "--- pdo drivers ---"
+              php -r "print_r(PDO::getAvailableDrivers());" 2>&1
+            ' 2>&1 | head -40
             echo '```'
 
-            echo "### Network reach for a php image pull"
+            echo "### postgres image present"
             echo '```'
-            curl -s -o /dev/null -w 'registry-1.docker.io -> %{http_code}\n' --max-time 15 https://registry-1.docker.io/v2/ || echo "unreachable"
-            curl -s -o /dev/null -w 'getcomposer.org -> %{http_code}\n' --max-time 15 https://getcomposer.org/installer || echo "unreachable"
-            curl -s -o /dev/null -w 'nodejs.org -> %{http_code}\n' --max-time 15 https://nodejs.org/dist/ || echo "unreachable"
-            echo '```'
-
-            echo "### Postgres: can I create and drop a scratch database?"
-            echo '```'
-            psql -w -h 127.0.0.1 -U postgres -tAc "select rolcreatedb from pg_roles where rolname=current_user" 2>&1 | head -2
+            docker run --rm postgres:15-alpine postgres --version 2>&1 | head -2
             echo '```'
           } > "$OUT"
 
