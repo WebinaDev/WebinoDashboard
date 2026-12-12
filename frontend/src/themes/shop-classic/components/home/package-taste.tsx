@@ -22,7 +22,8 @@ function digitsFa(value: number | string): string {
  */
 export function ClassicPackageBlock({
   title = "پکیج ویژه",
-  text = "چند محصول مکمل با قیمت به‌صرفه",
+  // No default affordability claim: the merchant writes their own line.
+  text = "",
   href = "/shop",
   count = 3,
 }: {
@@ -88,7 +89,7 @@ export function ClassicPackageBlock({
       <div className="sc-pack__card">
         <div className="sc-pack__banner">
           <strong>{title}</strong>
-          <p>{text}</p>
+          {text ? <p>{text}</p> : null}
           <Link href={href} className="sc-btn sc-btn--ghost">
             مشاهده همه
             <IconChevronLeft size={14} />
@@ -111,10 +112,17 @@ export function ClassicPackageBlock({
         </ol>
 
         <div className="sc-pack__foot">
+          {/*
+            There is no package entity and no package-level price: this block
+            groups existing catalog products. So the total is labelled as the sum
+            of the items, and the discount line reports the real per-product
+            discounts (compare price − price) instead of implying that bundling
+            itself saves money.
+          */}
           <div className="sc-pack__total">
-            <span>قیمت پکیج</span>
+            <span>جمع اقلام</span>
             <strong>{money(current.total)}</strong>
-            {current.save > 0 ? <em>سود شما {money(current.save)}</em> : null}
+            {current.save > 0 ? <em>تخفیف اقلام {money(current.save)}</em> : null}
           </div>
           <button type="button" className="sc-btn" disabled={busy} onClick={addPack}>
             <IconBag size={17} />
