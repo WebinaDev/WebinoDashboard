@@ -52,7 +52,7 @@ class BankReconciliationTest extends TestCase
     }
 
     /** Post a journal line on the bank account. `$debit` > 0 means money in. */
-    private function post(float $debit, float $credit, string $date, ?string $documentNo = null): void
+    private function postLine(float $debit, float $credit, string $date, ?string $documentNo = null): void
     {
         $chartId = (int) DB::table('acc_chart_accounts')
             ->where('tenant_id', $this->tenant->id)
@@ -94,7 +94,7 @@ class BankReconciliationTest extends TestCase
      */
     public function test_a_debit_in_the_book_reads_as_money_in(): void
     {
-        $this->post(500000, 0, $this->today());
+        $this->postLine(500000, 0, $this->today());
 
         $book = app(BankReconciler::class)->bookSide(
             $this->tenant->id,
@@ -111,8 +111,8 @@ class BankReconciliationTest extends TestCase
     /** A statement and a book that agree reconcile to a net difference of exactly zero. */
     public function test_a_matching_statement_reconciles_to_zero(): void
     {
-        $this->post(500000, 0, $this->today(), 'V-1');
-        $this->post(0, 120000, $this->today(), 'V-2');
+        $this->postLine(500000, 0, $this->today(), 'V-1');
+        $this->postLine(0, 120000, $this->today(), 'V-2');
 
         $statement = "date,amount,reference\n"
             .$this->today().",500000,V-1\n"
@@ -135,7 +135,7 @@ class BankReconciliationTest extends TestCase
     /** A bank fee nobody posted is the thing this screen exists to find. */
     public function test_a_bank_fee_with_no_book_entry_shows_up_in_the_difference(): void
     {
-        $this->post(500000, 0, $this->today(), 'V-1');
+        $this->postLine(500000, 0, $this->today(), 'V-1');
 
         $statement = "date,amount,reference\n"
             .$this->today().",500000,V-1\n"
@@ -214,7 +214,7 @@ class BankReconciliationTest extends TestCase
     public function test_an_account_without_a_chart_code_reports_no_book_rows(): void
     {
         DB::table('acc_cash_accounts')->where('id', $this->accountId)->update(['chart_code' => null]);
-        $this->post(500000, 0, $this->today());
+        $this->postLine(500000, 0, $this->today());
 
         $book = app(BankReconciler::class)->bookSide(
             $this->tenant->id,
