@@ -279,15 +279,32 @@ jobs:
           # The base tree boots on the same vendor: composer.lock is byte-identical
           # between base and branch (checked in the previous step).
           cp -a backend/vendor "$BASE_TREE/backend/vendor"
+          # A `git worktree` checkout has no bootstrap/cache or storage/framework
+          # subdirectories (they are not tracked). Laravel refuses to boot without
+          # them, which is why the base run produced no phpunit summary.
+          mkdir -p "$BASE_TREE/backend/bootstrap/cache" \
+                   "$BASE_TREE"/backend/storage/framework/{cache/data,sessions,views,testing} \
+                   "$BASE_TREE/backend/storage/logs"
+          chmod -R u+rwX "$BASE_TREE/backend/bootstrap/cache" "$BASE_TREE/backend/storage"
+          # Smoke-test the base tree before spending 10 minutes on the suite: if
+          # artisan cannot boot, say so here with the actual error.
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" \
+            php artisan --version \
+            || { echo "::error::base tree cannot boot artisan"; exit 1; }
 
       - name: Full suite on base
         run: |
           set +e
+          echo "=== base tree: artisan smoke test ==="
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" php artisan --version
           # Same vendor, same phpunit.xml (sqlite :memory:), only the source tree differs.
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" \
             sh -lc 'php artisan test --no-ansi' > "$RUNNER_TEMP/base.log" 2>&1
           echo "base EXIT=$?"
+          tail -15 "$RUNNER_TEMP/base.log"
           grep -oE 'FAILED  Tests\\[A-Za-z]+\\[A-Za-z]+' "$RUNNER_TEMP/base.log" \
             | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/base-failed.txt" || true
           echo "base failing classes: $(wc -l < "$RUNNER_TEMP/base-failed.txt")"
@@ -305,6 +322,7 @@ jobs:
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
             sh -lc 'php artisan test --no-ansi' > "$RUNNER_TEMP/branch.log" 2>&1
           echo "branch EXIT=$?"
+          tail -15 "$RUNNER_TEMP/branch.log"
           grep -oE 'FAILED  Tests\\[A-Za-z]+\\[A-Za-z]+' "$RUNNER_TEMP/branch.log" \
             | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/branch-failed.txt" || true
           echo "branch failing classes: $(wc -l < "$RUNNER_TEMP/branch-failed.txt")"
@@ -393,8 +411,11 @@ jobs:
         run: |
           # sqlite is already the default connection (config/database.php), so this
           # only needs a file and a key. No server, no credentials, no shared state.
-          DB_FILE="$RUNNER_TEMP/e2e.sqlite"
-          touch "$DB_FILE"
+          # Must live inside ./backend: that is the only directory mounted into the
+          # container. backend/database/*.sqlite* is gitignored and deleted below.
+          DB_FILE="$PWD/backend/database/e2e.sqlite"
+          rm -f "$DB_FILE" "$DB_FILE"-wal "$DB_FILE"-shm
+          : > "$DB_FILE"
           echo "E2E_DB=$DB_FILE" >> "$GITHUB_ENV"
           echo "E2E_APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
           : > "$RUNNER_TEMP/e2e.env"
@@ -405,7 +426,7 @@ jobs:
             echo "APP_DEBUG=true"
             echo "APP_URL=http://127.0.0.1:3080"
             echo "DB_CONNECTION=sqlite"
-            echo "DB_DATABASE=$DB_FILE"
+            echo "DB_DATABASE=/var/www/html/database/e2e.sqlite"
             echo "CACHE_STORE=array"
             echo "SESSION_DRIVER=file"
             echo "QUEUE_CONNECTION=sync"
@@ -416,6 +437,15 @@ jobs:
           # sidecar -wal/-shm files next to it.
           chmod 666 "$DB_FILE"
           cat "$RUNNER_TEMP/e2e.env" | sed 's/APP_KEY=.*/APP_KEY=<redacted>/' 
+
+      - name: Prepare writable framework directories
+        run: |
+          # A fresh checkout has no bootstrap/cache and an empty storage/framework
+          # subdirectory; Laravel fails to boot without them. Create, never commit.
+          mkdir -p backend/bootstrap/cache \
+                   backend/storage/framework/{cache/data,sessions,views,testing} \
+                   backend/storage/logs
+          chmod -R u+rwX backend/bootstrap/cache backend/storage
 
       - name: Migrate the throwaway database
         run: |
@@ -501,4 +531,5 @@ jobs:
         run: |
           docker rm -f e2e-api 2>/dev/null || true
           pkill -f "next dev" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/e2e.sqlite" "$RUNNER_TEMP/e2e.env"
+          rm -f backend/database/e2e.sqlite backend/database/e2e.sqlite-wal \
+                backend/database/e2e.sqlite-shm "$RUNNER_TEMP/e2e.env"
