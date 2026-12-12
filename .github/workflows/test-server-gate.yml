@@ -28,13 +28,6 @@ concurrency:
 
 jobs:
   backend:
-    # The registered runner exposes ONE workspace directory to every job, and each
-    # job deletes backend/vendor and frontend/node_modules before checking out. Running
-    # two jobs at once therefore destroys the other's install mid-build (this is exactly
-    # how the composer-install and stack-bring-up failures happened). Serialise them.
-    concurrency:
-      group: gate-runner-workspace
-      cancel-in-progress: false
     name: Backend (phpunit, isolated sqlite)
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 60
@@ -58,11 +51,21 @@ jobs:
 
       - name: Composer install
         run: |
+          set +e
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-            composer install --no-interaction --prefer-dist --no-progress
-          # The base tree needs the same (identical-lock) vendor directory to boot.
-          cp -a backend/vendor "$BASE_TREE/backend/vendor"
+            composer install --no-interaction --prefer-dist --no-progress \
+            > "$RUNNER_TEMP/composer.log" 2>&1
+          CODE=$?
+          echo "composer EXIT=$CODE"
+          tail -40 "$RUNNER_TEMP/composer.log"
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error::composer install failed — see the tail above"
+            echo "--- workspace ownership ---"
+            ls -ld backend backend/vendor 2>/dev/null
+            ls -l backend/composer.lock
+            exit 1
+          fi
 
       - name: phpunit (my suites, verbose, full output)
         run: |
@@ -142,13 +145,12 @@ jobs:
           fi
 
   frontend:
-    # The registered runner exposes ONE workspace directory to every job, and each
-    # job deletes backend/vendor and frontend/node_modules before checking out. Running
-    # two jobs at once therefore destroys the other's install mid-build (this is exactly
-    # how the composer-install and stack-bring-up failures happened). Serialise them.
-    concurrency:
-      group: gate-runner-workspace
-      cancel-in-progress: false
+    # A failing focused run must not hide the rest of the measurements.
+    if: always()
+    # The registered runner exposes ONE workspace directory to every job, and each job
+    # deletes backend/vendor and frontend/node_modules before checking out. Two jobs at
+    # once destroy each other's installs mid-build. `needs` chains them: only one runs.
+    needs: backend
     name: Frontend (typecheck, tests, build)
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 60
@@ -224,13 +226,8 @@ jobs:
   # it is to prove which failures this branch introduced. Anything in `branch - base`
   # is a regression and must be fixed; the rest is pre-existing and reported as such.
   backend-base-vs-branch:
-    # The registered runner exposes ONE workspace directory to every job, and each
-    # job deletes backend/vendor and frontend/node_modules before checking out. Running
-    # two jobs at once therefore destroys the other's install mid-build (this is exactly
-    # how the composer-install and stack-bring-up failures happened). Serialise them.
-    concurrency:
-      group: gate-runner-workspace
-      cancel-in-progress: false
+    needs: frontend
+    if: always()
     name: Backend (base vs branch full-suite diff)
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 120
@@ -265,6 +262,9 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
             composer install --no-interaction --prefer-dist --no-progress
+          # The base tree boots on the same vendor: composer.lock is byte-identical
+          # between base and branch (checked in the previous step).
+          cp -a backend/vendor "$BASE_TREE/backend/vendor"
 
       - name: Full suite on base
         run: |
@@ -342,12 +342,10 @@ jobs:
   # proxies /api/* to the backend (next.config `rewrites`), so the shopper-facing
   # origin the browser sees is a single port with real data behind it.
   e2e-browser:
+    needs: backend-base-vs-branch
+    if: always()
     name: Browser (Playwright, desktop + mobile)
     runs-on: [self-hosted, webinodashboard-test-server]
-    # One physical workspace per runner: see the note on the backend job.
-    concurrency:
-      group: gate-runner-workspace
-      cancel-in-progress: false
     timeout-minutes: 60
     steps:
       - name: Reclaim the workspace from previous docker runs
