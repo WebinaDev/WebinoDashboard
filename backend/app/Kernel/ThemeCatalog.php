@@ -80,7 +80,11 @@ final class ThemeCatalog
             self::entry('ecommerce-demo-v1', 'فروشگاه — دمو ۱', 'E-commerce demo v1', ['ecommerce', 'coffee'], true, 2),
             self::entry('ecommerce-classic', 'کلاسیک (نسخه قدیمی)', 'Classic e-commerce', ['ecommerce', 'coffee'], false, 3),
             self::entry('ecommerce-vivid', 'فروشگاه رنگی', 'Vivid storefront', ['ecommerce', 'coffee'], false, 4),
-            self::entry('magazine-default', 'مجله — پیش‌فرض', 'Magazine default', ['magazine'], false, 1),
+            // «blog» reuses the magazine theme (SiteTypeProfiles['blog']['theme']),
+            // so it must be *allowed* for blog too — otherwise resolveDefaultSlug
+            // returns a theme isAllowedForSiteType() rejects and applySiteType()
+            // can never install it.
+            self::entry('magazine-default', 'مجله — پیش‌فرض', 'Magazine default', ['magazine', 'blog'], false, 1),
             self::entry('magazine-demo-v1', 'مجله — دمو ۱', 'Magazine demo v1', ['magazine'], true, 2),
             self::entry('cafe-starter', 'کافه — استارتر', 'Cafe starter', ['cafe'], false, 0),
             self::entry('cafe-default', 'کافه — پیش‌فرض', 'Cafe default', ['cafe'], false, 1),

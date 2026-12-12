@@ -52,7 +52,7 @@ jobs:
           # Focused run on the tests this work touches, with full failure output.
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" sh -lc \
-            'php artisan test --no-ansi \
+            'php artisan test --no-ansi --env=testing \
                --filter="ThemeCatalogTest|SiteTypeDemoSeederTest|SiteTypeProfilesBlogTest|SiteTypeThemeStabilityTest|EcommerceSiteTypeActivationTest"' \
             > "$RUNNER_TEMP/focus.log" 2>&1
           echo "EXIT=$?"
@@ -63,7 +63,7 @@ jobs:
           set +e
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app \
-            "$PHP_IMAGE" sh -lc 'php artisan test --no-ansi' > "$RUNNER_TEMP/be.log" 2>&1
+            "$PHP_IMAGE" sh -lc 'php artisan test --no-ansi --env=testing' > "$RUNNER_TEMP/be.log" 2>&1
           echo "EXIT=$?"
           tail -40 "$RUNNER_TEMP/be.log"
 
@@ -112,3 +112,50 @@ jobs:
               "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
               --data @"$RUNNER_TEMP/body2.json" -o /dev/null -w "focus_comment=%{http_code}\n"
           fi
+
+  frontend:
+    name: Frontend (typecheck, tests, build)
+    runs-on: [self-hosted, webinodashboard-test-server]
+    timeout-minutes: 60
+    steps:
+      - name: Reclaim the workspace from previous docker runs
+        run: |
+          rm -rf backend/vendor frontend/node_modules 2>/dev/null || true
+          sudo rm -rf backend/vendor frontend/node_modules 2>/dev/null || true
+
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - name: Node
+        run: |
+          NODE_BIN=/opt/webinodashboard-runner/externals/node24/bin
+          test -x "$NODE_BIN/node" || { echo "node24 missing"; ls /opt/webinodashboard-runner/externals || true; exit 1; }
+          echo "$NODE_BIN" >> "$GITHUB_PATH"
+          "$NODE_BIN/node" -v
+          "$NODE_BIN/npm" -v
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        working-directory: frontend
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Builder + unit tests
+        working-directory: frontend
+        run: npm run test:builder
+
+      - name: Widget registry
+        working-directory: frontend
+        run: npm run check:widgets
+
+      - name: Guards
+        working-directory: frontend
+        run: npm run check:guards
+        continue-on-error: true
+
+      - name: Production build
+        working-directory: frontend
+        run: npm run build
