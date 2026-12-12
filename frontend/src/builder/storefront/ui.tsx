@@ -4,6 +4,7 @@ import { useBuilderMoney } from "../money"
 import { footerMenuSlugs } from "../registry-nav-menus"
 import { filterNavItems, navItemsToLinks, useFooterMenuColumns, useNavMenuItems } from "@/lib/nav-menus"
 import { NavHeaderItem, NavItemLink } from "@/themes/ecommerce-classic/components/classic-nav-menu"
+import dynamic from "next/dynamic"
 import { InstallmentBadges } from "../../../modules/commerce/components/payments/InstallmentBadges"
 import { trackAnalyticsEvent } from "@/lib/analytics-track"
 
@@ -20,6 +21,7 @@ import { useThemeSettings } from "@/providers/AppProviders"
 import { cartCount, cartLineKey, cartServerSnapshot, cartSnapshot, clearCart, setQty, subscribeCart } from "../cart"
 import { toneClass, mapApiProduct, productCardSrcSet, type ShopProduct } from "../catalog"
 import { parseLinks, propStr } from "../props"
+import { useBuilderRuntime } from "../render/runtime"
 import type { WidgetNode } from "../types"
 import { addShopItem, removeServerLine, serverLinePrice, setServerLineQty, syncGuestCart, useGuestCheckoutAllowed, useServerCart } from "./actions"
 import { SteppedCheckoutGate } from "./stepped-checkout"
@@ -49,6 +51,9 @@ import { ClassicFooter } from "@/themes/ecommerce-classic/components/classic-foo
 import { CLASSIC_NAV, ClassicHeader } from "@/themes/ecommerce-classic/components/classic-header"
 import { ClassicProduct } from "@/themes/ecommerce-classic/components/classic-product"
 import { ClassicProductCard } from "@/themes/ecommerce-classic/components/classic-product-card"
+
+// «کلاسیک» card anatomy (quantity stepper + AJAX add) only loads for that theme.
+const ShopClassicProductCard = dynamic(() => import("@/themes/shop-classic/components/home/product-card").then((m) => m.ClassicProductCard))
 import { gatewayBrandSrc, shippingBrandSrc } from "@/lib/checkout-brands"
 
 const NAV = [
@@ -1376,6 +1381,8 @@ function DefaultStorefrontFooter({ widget, siteName }: { widget: WidgetNode; sit
 
 export function StoreProductCard({ product }: { product: ShopProduct }) {
   const classic = useIsClassicSkin()
+  const themeSlug = useBuilderRuntime().themeSlug
+  if (themeSlug === "shop-classic") return <ShopClassicProductCard product={product} />
   return classic ? <ClassicProductCard product={product} /> : <DefaultStoreProductCard product={product} />
 }
 

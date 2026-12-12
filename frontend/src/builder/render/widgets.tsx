@@ -155,6 +155,8 @@ const ClassicSpecialBanners = dynamic(() => import("@/themes/ecommerce-classic/c
 const ClassicStoryStrip = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicStoryStrip))
 const ShopClassicStoryStrip = dynamic(() => import("@/themes/shop-classic/components/home/story-strip").then((m) => m.StoryStrip))
 const ShopClassicAmazingOffers = dynamic(() => import("@/themes/shop-classic/components/home/amazing-offers").then((m) => m.AmazingOffers))
+const ShopClassicPackageBlock = dynamic(() => import("@/themes/shop-classic/components/home/package-taste").then((m) => m.ClassicPackageBlock))
+const ShopClassicTasteBox = dynamic(() => import("@/themes/shop-classic/components/home/package-taste").then((m) => m.ClassicTasteBox))
 const ClassicCollectionProducts = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home-blocks").then((m) => m.ClassicCollectionProducts))
 const ClassicPackageSide = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home-blocks").then((m) => m.ClassicPackageSide))
 const ClassicTasteBox = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicTasteBox))
@@ -380,13 +382,32 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "most-viewed":
       return <MostViewedWidget widget={widget} />
     case "taste-box":
+      if (runtime.themeSlug === "shop-classic") {
+        return (
+          <ShopClassicTasteBox
+            title={propStr(widget.props, "title", "پیشنهاد برای سلیقه شما")}
+            limit={propNum(widget.props, "limit", 4) || 4}
+          />
+        )
+      }
       return classic ? <ClassicTasteBox title={propStr(widget.props, "title", "")} limit={propNum(widget.props, "limit", 0)} /> : <TasteBoxWidget widget={widget} />
     case "special-banners":
       return <ClassicSpecialBanners title={propStr(widget.props, "title", "")} limit={propNum(widget.props, "limit", 0)} />
     case "customer-guide":
       return <ClassicCustomerGuide title={propStr(widget.props, "title", "")} itemsText={propStr(widget.props, "items", "")} />
-    case "package-block":
+    case "package-block": {
+      if (runtime.themeSlug === "shop-classic") {
+        return (
+          <ShopClassicPackageBlock
+            title={propStr(widget.props, "title", "پکیج ویژه")}
+            text={propStr(widget.props, "text", "چند محصول مکمل با قیمت به‌صرفه")}
+            href={propStr(widget.props, "href", "/shop")}
+            count={propNum(widget.props, "count", 3)}
+          />
+        )
+      }
       return <PackageBlockWidget widget={widget} />
+    }
     case "package-side":
       return (
         <ClassicPackageSide
