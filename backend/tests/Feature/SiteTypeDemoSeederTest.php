@@ -9,7 +9,6 @@ use App\Models\ResumeProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
-use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class SiteTypeDemoSeederTest extends TestCase
@@ -111,7 +110,12 @@ class SiteTypeDemoSeederTest extends TestCase
             'tenant_id' => $tenant->id,
             'role' => 'admin',
         ]);
-        Sanctum::actingAs($user);
+        // The API's only guard is `web`; Sanctum is not registered as a guard in
+        // config/auth.php, so Sanctum::actingAs() leaves $request->user() null and the
+        // staff middleware answers 403 STAFF_ONLY before the controller is reached.
+        // Every other suite in this repo authenticates with the sanctum *ability*
+        // through actingAs(); do the same here.
+        $this->actingAs($user, 'sanctum');
 
         $this->postJson('/api/v1/themes/ecommerce-classic/default', ['activate' => true])
             ->assertOk()
