@@ -13,7 +13,7 @@ jobs:
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 10
     steps:
-      - name: Deep search for a usable toolchain
+      - name: Containers, compose project and database
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -22,42 +22,43 @@ jobs:
           set +e
           OUT=/tmp/env.txt
           {
-            echo "### Containers / orchestration"
+            echo "### docker ps"
             echo '```'
-            for t in docker "docker compose" podman kubectl; do
-              v=$(command -v ${t%% *} >/dev/null 2>&1 && ($t --version 2>&1 | head -1) || echo "MISSING")
-              echo "$t => $v"
+            docker ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}' 2>&1 | head -30
+            echo '```'
+
+            echo "### php inside the containers"
+            echo '```'
+            for c in $(docker ps --format '{{.Names}}' 2>/dev/null); do
+              v=$(docker exec "$c" php -v 2>/dev/null | head -1)
+              [ -n "$v" ] && echo "$c => $v"
             done
+            echo '---(end)---'
             echo '```'
 
-            echo "### Version managers / package managers"
+            echo "### compose projects"
             echo '```'
-            for t in nvm asdf mise fnm volta apt-get dpkg sudo; do
-              v=$(command -v "$t" >/dev/null 2>&1 && ($t --version 2>&1 | head -1) || echo "MISSING")
-              echo "$t => $v"
-            done
-            echo "HOME=$HOME"
-            ls -d "$HOME"/.nvm "$HOME"/.local/bin /usr/local/bin 2>/dev/null
+            docker compose ls 2>&1 | head -10
             echo '```'
 
-            echo "### Any php / node binaries on disk"
+            echo "### app reachability from the runner"
             echo '```'
-            find / -maxdepth 6 \( -name 'php' -o -name 'php8*' -o -name 'node' \) \
-              -type f -perm -u+x 2>/dev/null | grep -vE '/proc|/sys|node_modules' | head -20
-            echo '---(end of find)---'
-            echo '```'
-
-            echo "### Listening services (backend/db running?)"
-            echo '```'
-            (ss -ltnp 2>/dev/null || netstat -ltn 2>/dev/null) | head -20
-            echo '```'
-
-            echo "### Does the test app answer?"
-            echo '```'
-            for u in http://127.0.0.1/api/v1/public/tenant https://parisma.ir https://parisma.webinaagency.ir; do
-              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$u" || echo 000)
+            for u in http://127.0.0.1/api/v1/public/tenant http://127.0.0.1/up https://parisma.ir https://parisma.webinaagency.ir; do
+              code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "$u" || echo 000)
               echo "$u -> $code"
             done
+            echo '```'
+
+            echo "### .env / database config seen from inside the app container"
+            echo '```'
+            for c in $(docker ps --format '{{.Names}}' 2>/dev/null); do
+              if docker exec "$c" sh -lc 'test -f /var/www/html/.env || test -f /app/.env' 2>/dev/null; then
+                echo "container=$c"
+                docker exec "$c" sh -lc 'for f in /var/www/html/.env /app/.env; do [ -f "$f" ] && grep -E "^(APP_ENV|APP_URL|DB_CONNECTION|DB_HOST|DB_PORT|DB_DATABASE|DB_USERNAME)=" "$f"; done' 2>/dev/null
+                break
+              fi
+            done
+            echo '---(end)---'
             echo '```'
           } > "$OUT"
 
