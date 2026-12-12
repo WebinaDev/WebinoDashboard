@@ -86,6 +86,14 @@ export async function ClassicFooter({
         image: String(p.image ?? ""),
         href: String(p.href ?? ""),
       }))}
+      installmentBadges={(footer.installment_badges ?? []).map((b) => ({
+        title: String(b.title ?? b.label ?? ""),
+        image: String(b.image ?? ""),
+        href: String(b.href ?? ""),
+      }))}
+      showLatestProducts={footer.show_latest_products !== false}
+      showBackToTop={footer.show_back_to_top !== false}
+      backToTopLabel={String(footer.back_to_top_label ?? "").trim() || "برگشت به بالا"}
       showDeveloperCredit={footer.show_developer_credit !== false}
       developerTitle={String(footer.developer_title ?? "").trim() || "طراحی و توسعه توسط"}
       developerName={String(footer.developer_name ?? "").trim() || "توسعه کسب و کار وبینا"}

@@ -103,3 +103,11 @@ export const IconSend = (p: IconProps) => <Svg {...p}>
 export const IconChevronRight = (p: IconProps) => <Svg {...p}>
   <path d="m9 5 7 7-7 7" />
 </Svg>
+
+export const IconPhone = (p: IconProps) => <Svg {...p}>
+  <path d="M6.5 3.5h3l1.5 4-2 1.4a12 12 0 0 0 5.1 5.1l1.4-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2Z" />
+</Svg>
+
+export const IconArrowUp = (p: IconProps) => <Svg {...p}>
+  <path d="M12 20V4M5.5 10.5 12 4l6.5 6.5" />
+</Svg>

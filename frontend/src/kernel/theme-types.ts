@@ -147,6 +147,12 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     social_eitaa?: string
     /** Feature / payment badges: title, image, href */
     payment_methods?: ClassicThemeLink[]
+    /** «امکان خرید به صورت قسط/چک/وب‌اپ» badges: title, image, href */
+    installment_badges?: ClassicThemeLink[]
+    /** Best sellers list inside the footer (reference `site-footer__latests`). */
+    show_latest_products?: boolean
+    show_back_to_top?: boolean
+    back_to_top_label?: string
     show_developer_credit?: boolean
     developer_title?: string
     developer_name?: string
