@@ -377,7 +377,7 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
         return (
           <ShopClassicAmazingOffers
             title={propStr(widget.props, "title", "پیشنهادهای شگفت‌انگیز")}
-            slogan={propStr(widget.props, "slogan", "تا ۵۰٪ تخفیف")}
+            slogan={propStr(widget.props, "slogan", "")}
             bannerImage={propStr(widget.props, "bannerImage", "")}
             bannerMobileImage={propStr(widget.props, "bannerMobileImage", "")}
             bannerHref={propStr(widget.props, "bannerHref", "/amazing-offers")}
@@ -427,7 +427,9 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
         return (
           <ShopClassicPackageBlock
             title={propStr(widget.props, "title", "پکیج ویژه")}
-            text={propStr(widget.props, "text", "چند محصول مکمل با قیمت به‌صرفه")}
+            // No default marketing claim: the merchant writes their own line. An
+            // empty string renders no paragraph (see ClassicPackageBlock).
+            text={propStr(widget.props, "text", "")}
             href={propStr(widget.props, "href", "/shop")}
             count={propNum(widget.props, "count", 3)}
           />

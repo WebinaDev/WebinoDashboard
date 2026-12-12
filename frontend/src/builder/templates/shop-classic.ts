@@ -45,13 +45,13 @@ export function shopClassicHomeDocument(): BuilderDocument {
     // 8 — شگفت‌انگیز اسلایدری
     sec("sec_special_slider", [col("col_special_slider", 12, [w("w_special_slider", "amazing-offers", { title: "پیشنهاد شگفت‌انگیز", layout: "slider" })])]),
     // 9 — شگفت‌انگیز بنری با تایمر و پاپ‌آپ
-    sec("sec_special_banner", [col("col_special_banner", 12, [w("w_special_banner", "amazing-offers", { title: "شگفت‌انگیز", slogan: "تا ۵۰٪ تخفیف", layout: "banner" })])]),
+    sec("sec_special_banner", [col("col_special_banner", 12, [w("w_special_banner", "amazing-offers", { title: "شگفت‌انگیز", layout: "banner" })])]),
     // 10 — باکس سلیقه
     sec("sec_taste", [col("col_taste", 12, [w("w_taste", "taste-box", { title: "پیشنهاد برای سلیقه شما" })])]),
     // 11 — بنر
     sec("sec_banner_b", [col("col_banner_b", 12, [w("w_banner_b", "banner-grid", { items: "", columns: 1, ratio: "21/5", radius: 19 })])], true),
     // 12 — پکیج محصولات
-    sec("sec_package", [col("col_package", 12, [w("w_package", "package-block", { title: "پکیج ویژه", text: "چند محصول مکمل با قیمت به‌صرفه" })])]),
+    sec("sec_package", [col("col_package", 12, [w("w_package", "package-block", { title: "پکیج ویژه" })])]),
     // 13 — بنر
     sec("sec_banner_c", [col("col_banner_c", 12, [w("w_banner_c", "banner-grid", { items: "", columns: 2, ratio: "16/6", radius: 19 })])], true),
     // 14 — برندهای مطرح

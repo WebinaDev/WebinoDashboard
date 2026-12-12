@@ -56,7 +56,8 @@ export function TasteBoxWidget({ widget }: { widget: WidgetNode }) {
 
 export function PackageBlockWidget({ widget }: { widget: WidgetNode }) {
   const title = propStr(widget.props, "title", "پکیج ویژه")
-  const text = propStr(widget.props, "text", "چند محصول مکمل با قیمت به‌صرفه")
+  // No default affordability claim — the merchant writes this line.
+  const text = propStr(widget.props, "text", "")
   const href = propStr(widget.props, "href", "/shop")
   const catalog = useCatalog(4)
   const pack = catalog.products.slice(0, 4)

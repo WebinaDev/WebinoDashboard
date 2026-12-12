@@ -138,7 +138,9 @@ function ProductPopup({ product, onClose }: { product: ShopProduct | null; onClo
 
 export function AmazingOffers({
   title = "پیشنهادهای شگفت‌انگیز",
-  slogan = "تا ۵۰٪ تخفیف",
+  // Empty by default: a "up to 50% off" claim is a fact about one store's stock.
+  // When unset, the banner shows the real maximum discount found in `list`.
+  slogan = "",
   bannerImage = "",
   bannerMobileImage = "",
   bannerHref = "/amazing-offers",
@@ -195,6 +197,18 @@ export function AmazingOffers({
 
   const hasBanner = Boolean(bannerImage || bannerMobileImage || bannerHref)
 
+  // Real maximum discount across the products actually shown, so the banner never
+  // advertises a percentage the storefront cannot back up.
+  const maxOff = useMemo(
+    () =>
+      list.reduce((best, p) => {
+        const off = p.compare && p.compare > p.price ? Math.round(((p.compare - p.price) / p.compare) * 100) : 0
+        return Math.max(best, off)
+      }, 0),
+    [list],
+  )
+  const effectiveSlogan = slogan.trim() || (maxOff > 0 ? `تا ${maxOff.toLocaleString("fa-IR")}٪ تخفیف` : "")
+
   if (!list.length && !(layout === "banner" && hasBanner)) return null
 
   const head = (extra?: React.ReactNode) => (
@@ -218,7 +232,7 @@ export function AmazingOffers({
       <section className="sc-amazing sc-amazing--banner" aria-label={title}>
         <div className="sc-amazing__banner">
           <div className="sc-amazing__pitch">
-            <strong className="sc-amazing__slogan">{slogan}</strong>
+            <strong className="sc-amazing__slogan">{effectiveSlogan}</strong>
             {title ? <span className="sc-amazing__banner-title">{title}</span> : null}
             {showTimer ? <Timer endInput={timerEnd} large /> : null}
           </div>

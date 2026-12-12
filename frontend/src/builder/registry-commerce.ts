@@ -287,8 +287,11 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
       { kind: "text", key: "title", label: "عنوان" },
       { kind: "textarea", key: "text", label: "توضیح" },
       { kind: "link", key: "href", label: "پیوند" },
+      // Was renderable but not editable: the component reads `count` (items per
+      // package) and the renderer defaulted it to 3 with no field to change it.
+      { kind: "number", key: "count", label: "تعداد اقلام هر پکیج", min: 2, max: 4 },
     ],
-    create: () => node("package-block", { title: "پکیج ویژه", text: "", href: "/shop" }),
+    create: () => node("package-block", { title: "پکیج ویژه", text: "", href: "/shop", count: 3 }),
   },
   {
     type: "collection-products",
@@ -345,7 +348,7 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
         { value: "slider", label: "اسلایدری" },
         { value: "banner", label: "بنری با تایمر و پاپ‌آپ" },
       ] },
-      { kind: "text", key: "slogan", label: "شعار بخش (بنری) — پیش‌فرض: تا ۵۰٪ تخفیف" },
+      { kind: "text", key: "slogan", label: "شعار بنر (خالی = بیشترین تخفیف واقعی محصولات)" },
       { kind: "media", key: "bannerImage", label: "تصویر بنر (دسکتاپ)" },
       { kind: "media", key: "bannerMobileImage", label: "تصویر بنر (موبایل)" },
       { kind: "url", key: "bannerHref", label: "پیوند بنر" },

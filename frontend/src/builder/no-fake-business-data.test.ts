@@ -41,6 +41,12 @@ const FAKE_FACTS = [
   "wa.me/",
   "x.com/",
   "instagram.com/",
+  // Marketing claims that only a particular store's stock can support.
+  "تا ۵۰٪ تخفیف",
+  "چند محصول مکمل با قیمت به‌صرفه",
+  "سود شما",
+  "قیمت پکیج",
+  "۱۳+",
 ]
 
 function widgets(doc: BuilderDocument): WidgetNode[] {
