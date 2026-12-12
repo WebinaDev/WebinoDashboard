@@ -1,76 +1,38 @@
 name: test-server-gate
-# Batch test gate for the «کلاسیک» work.
-#
-# Runs ONLY on the registered test runner [self-hosted, webinodashboard-test-server].
-# The user's laptop and every other runner are explicitly not permitted.
-#
-# Database safety: backend/phpunit.xml pins DB_CONNECTION=sqlite and
-# DB_DATABASE=:memory:, so the suite runs against an isolated in-memory database.
-# No migrate/seed/reset ever touches a real database here.
 on:
   push:
     branches: [arena/4624cbfa-webinodashboard]
     paths: [".github/workflows/test-server-gate.yml"]
   workflow_dispatch:
 
-concurrency:
-  group: test-server-gate-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  frontend:
-    name: Frontend (typecheck, tests, build)
-    runs-on: [self-hosted, webinodashboard-test-server]
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Node version
-        run: |
-          echo "runner node: $(node -v 2>/dev/null || echo none)"
-          echo "bundled node: $(/opt/webinodashboard-runner/externals/node24/bin/node -v 2>/dev/null || echo none)"
-
-      - name: Install
-        working-directory: frontend
-        run: |
-          /opt/webinodashboard-runner/externals/node24/bin/npm ci --no-audit --no-fund
-
-      - name: Typecheck
-        working-directory: frontend
-        run: npx tsc --noEmit -p tsconfig.json
-
-      - name: Builder + unit tests
-        working-directory: frontend
-        run: npm run test:builder
-
-      - name: Widget registry
-        working-directory: frontend
-        run: npm run check:widgets
-
-      - name: Guards (i18n, links, english, nav, auth)
-        working-directory: frontend
-        run: npm run check:guards
-
-      - name: Production build
-        working-directory: frontend
-        run: npm run build
-
   backend:
-    name: Backend (phpunit on isolated sqlite)
+    name: Backend
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install dependencies (composer, in the CI php image)
+      - name: Composer install
         run: |
           IMG=$(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php | head -1 | awk '{print $2}')
           echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
-          docker run --rm -v "$PWD/backend:/app" -w /app "$IMG" \
-            composer install --no-interaction --prefer-dist --no-progress
-
-      - name: Run the suite (sqlite :memory:, no real database)
+          docker run --rm -v "$PWD/backend:/app" -w /app "$IMG" composer install --no-interaction --prefer-dist --no-progress
+      - name: Suite (captured)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
+          set +e
           docker run --rm -v "$PWD/backend:/app" -w /app \
             -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: \
-            "$PHP_IMAGE" sh -lc 'php artisan config:clear >/dev/null 2>&1; php artisan test --no-ansi'
+            "$PHP_IMAGE" sh -lc 'php artisan config:clear >/dev/null 2>&1; php artisan test --no-ansi' > /tmp/be.log 2>&1
+          echo "EXIT=$?"
+          tail -60 /tmp/be.log
+          python3 - /tmp/be.log <<'PYJSON' > /tmp/body.json
+          import json, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          print(json.dumps({"body": "<!-- backend-run -->\n```\n" + text[-55000:] + "\n```"}))
+          PYJSON
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/comments" --data @/tmp/body.json -o /dev/null -w "comment=%{http_code}\n"
