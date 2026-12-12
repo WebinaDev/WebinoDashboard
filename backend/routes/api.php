@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\BootstrapController;
 use App\Http\Controllers\Api\V1\BotController;
 use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\BuilderController;
+use App\Http\Controllers\Api\V1\BuilderSiteImportController;
 use App\Http\Controllers\Api\V1\BuilderGlobalsController;
 use App\Http\Controllers\Api\V1\BuildPipelineController;
 use App\Http\Controllers\Api\V1\BulkSaleController;
@@ -1197,6 +1198,8 @@ Route::prefix('v1')->group(function () {
                 Route::put('/cms/home-blocks', [CmsController::class, 'updateHomeBlocks']);
                 Route::get('/builder', [BuilderController::class, 'index']);
                 Route::post('/builder/pages', [BuilderController::class, 'store']);
+                Route::post('/builder/import', [BuilderSiteImportController::class, 'import']);
+                Route::get('/builder/export', [BuilderSiteImportController::class, 'export']);
                 Route::get('/builder/pages/{page}', [BuilderController::class, 'show'])->whereNumber('page');
                 Route::patch('/builder/pages/{page}', [BuilderController::class, 'update'])->whereNumber('page');
                 Route::post('/builder/pages/{page}/publish', [BuilderController::class, 'publish'])->whereNumber('page');
