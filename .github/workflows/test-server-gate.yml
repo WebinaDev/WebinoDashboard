@@ -1,34 +1,65 @@
 name: test-server-gate
+# Batch gate for the «کلاسیک» work.
+#
+# Runs ONLY on [self-hosted, webinodashboard-test-server]. The user's laptop and
+# every other runner are not permitted.
+#
+# Database safety: backend/phpunit.xml pins DB_CONNECTION=sqlite and
+# DB_DATABASE=:memory:, so the suite runs on an isolated in-memory database.
+# No migrate/seed/reset ever touches a real database.
 on:
   push:
     branches: [arena/4624cbfa-webinodashboard]
     paths: [".github/workflows/test-server-gate.yml"]
   workflow_dispatch:
 
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
-    name: Backend
+    name: Backend (phpunit, isolated sqlite)
     runs-on: [self-hosted, webinodashboard-test-server]
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
+      - name: Reclaim the workspace from previous docker runs
+        run: |
+          # Container-created files (vendor/, storage/) are root-owned and persist
+          # on this runner, which breaks the next checkout. Drop only the
+          # generated, gitignored build directories — never source.
+          rm -rf backend/vendor frontend/node_modules backend/storage/framework/cache/data 2>/dev/null || true
+          sudo rm -rf backend/vendor frontend/node_modules 2>/dev/null || true
+          echo "cleanup done"
+
       - uses: actions/checkout@v4
-      - name: Composer install
+        with:
+          clean: true
+
+      - name: Resolve php image
         run: |
           IMG=$(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php | head -1 | awk '{print $2}')
+          test -n "$IMG" || { echo "no php image on runner"; exit 1; }
           echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
-          docker run --rm -v "$PWD/backend:/app" -w /app "$IMG" composer install --no-interaction --prefer-dist --no-progress
-      - name: Suite (captured)
+
+      - name: Composer install
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            composer install --no-interaction --prefer-dist --no-progress
+
+      - name: phpunit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
           set +e
-          docker run --rm -v "$PWD/backend:/app" -w /app \
-            -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: \
-            "$PHP_IMAGE" sh -lc 'php artisan config:clear >/dev/null 2>&1; php artisan test --no-ansi' > /tmp/be.log 2>&1
-          echo "EXIT=$?"
-          tail -60 /tmp/be.log
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -w /app \
+            "$PHP_IMAGE" sh -lc 'php artisan test --no-ansi' > /tmp/be.log 2>&1
+          echo "EXIT=$?" | tee -a /tmp/be.log
+          tail -50 /tmp/be.log
           python3 - /tmp/be.log <<'PYJSON' > /tmp/body.json
           import json, sys
           text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
