@@ -238,7 +238,12 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
   const editing = Boolean(editor)
   const classic = isClassicStorefront(runtime.themeSlug)
   const runtimeLocale = locale
-  switch (widget.type) {
+  // P13 — the classic design panel can hide a section title or relabel its CTA
+  // without touching content props; empty/undefined values keep the default markup.
+  const hideTitle = classic && propBool(widget.props, "hideTitle", false)
+  const buttonLabel = classic ? propStr(widget.props, "buttonLabel", "") : ""
+  const body: React.ReactNode = (() => {
+    switch (widget.type) {
     case "heading":
       return <HeadingWidget widget={widget} editor={editor} />
     case "text":
@@ -386,7 +391,7 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
             count={propNum(widget.props, "count", propNum(widget.props, "limit", 8)) || 8}
             sort={propStr(widget.props, "sort", "newest") as "newest" | "price" | "price_desc" | "discount"}
             timerEnd={propStr(widget.props, "timerEnd", "")}
-            ctaLabel={propStr(widget.props, "ctaLabel", "مشاهده همه")}
+            ctaLabel={buttonLabel || propStr(widget.props, "ctaLabel", "مشاهده همه")}
             showTimer={propBool(widget.props, "showTimer", true)}
           />
         )
@@ -737,7 +742,14 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
       return null
     default:
       return <p className="text-sm text-muted-foreground">ویجت {widget.type}</p>
-  }
+    }
+  })()
+  if (!classic) return body
+  return (
+    <div data-hide-title={hideTitle ? "" : undefined} data-classic-cta={buttonLabel || undefined}>
+      {body}
+    </div>
+  )
 }
 
 function HeadingWidget({ widget, editor }: { widget: WidgetNode; editor?: EditorApi }) {

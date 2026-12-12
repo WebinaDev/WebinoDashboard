@@ -289,11 +289,13 @@
 
 .sf-skin-shop-classic,
 .wb-canvas.sf-skin-shop-classic {
-  /* palette */
-  --sf-navy: #021959;
-  --sf-blue: #0650a3;
-  --sf-red: #f04055;
-  --sf-red-dark: #d62f42;
+  /* palette — the reference values are the defaults; the builder's global
+     colours (`--wb-color-*`, editable per document) win when they are set, so
+     the P13 globals panel repaints the whole skin. */
+  --sf-navy: var(--wb-color-secondary, #021959);
+  --sf-blue: var(--wb-color-accent, #0650a3);
+  --sf-red: var(--wb-color-primary, #f04055);
+  --sf-red-dark: color-mix(in srgb, var(--sf-red) 84%, #000);
   --sf-border: #e8edf3;
   --sf-border-strong: #d1d6ee;
   --sf-border-hover: #bbc1e1;
@@ -6280,4 +6282,86 @@
   .sf-skin-shop-classic .sc-account__nav {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ---------- shop-classic: P13 design-panel variables ----------
+   Every classic widget can override these from the builder's design panel;
+   the fallback is always the reference token, so an untouched widget renders
+   exactly as designed. */
+
+.sf-skin-shop-classic [style*="--sc-pad-y"] {
+  padding-block: var(--sc-pad-y);
+}
+
+.sf-skin-shop-classic [style*="--sc-section-bg"] {
+  border-radius: var(--sf-radius-lg);
+  background: var(--sc-section-bg);
+}
+
+.sf-skin-shop-classic [style*="--sc-accent"] .sc-btn,
+.sf-skin-shop-classic [style*="--sc-accent"] .sc-amazing__all {
+  border-color: var(--sc-accent);
+  background: var(--sc-accent);
+  color: #fff;
+}
+
+.sf-skin-shop-classic [style*="--sc-accent"] .sc-amazing__head,
+.sf-skin-shop-classic [style*="--sc-accent"] .sc-amazing__slogan {
+  color: var(--sc-accent);
+}
+
+.sf-skin-shop-classic [style*="--sc-badge"] .sc-card__off,
+.sf-skin-shop-classic [style*="--sc-badge"] .sc-amazing-card__off {
+  background: var(--sc-badge);
+  color: #fff;
+}
+
+.sf-skin-shop-classic [style*="--sc-title-size"] .sc-amazing__title,
+.sf-skin-shop-classic [style*="--sc-title-size"] .sc-blog__sect,
+.sf-skin-shop-classic [style*="--sc-title-size"] :is(h1, h2, h3) {
+  font-size: var(--sc-title-size);
+}
+
+.sf-skin-shop-classic [style*="--sc-title-weight"] :is(h1, h2, h3) {
+  font-weight: var(--sc-title-weight);
+}
+
+.sf-skin-shop-classic [style*="--sc-title-color"] :is(h1, h2, h3) {
+  color: var(--sc-title-color);
+}
+
+.sf-skin-shop-classic [style*="--sc-text-color"] :is(p, span, li) {
+  color: var(--sc-text-color);
+}
+
+.sf-skin-shop-classic [style*="--sc-body-size"] :is(p, .sc-amazing-card__name, .sc-blog__card-body p) {
+  font-size: var(--sc-body-size);
+}
+
+.sf-skin-shop-classic [style*="--sc-card-radius"] .sc-card,
+.sf-skin-shop-classic [style*="--sc-card-radius"] .sc-amazing-card,
+.sf-skin-shop-classic [style*="--sc-card-radius"] .sc-blog__card {
+  border-radius: var(--sc-card-radius);
+}
+
+.sf-skin-shop-classic [style*="--sc-gap"] .sc-amazing__grid,
+.sf-skin-shop-classic [style*="--sc-gap"] .sc-blog__grid,
+.sf-skin-shop-classic [style*="--sc-gap"] .wb-columns {
+  gap: var(--sc-gap);
+}
+
+.sf-skin-shop-classic [style*="--sc-media-height"] .sc-amazing__banner-media,
+.sf-skin-shop-classic [style*="--sc-media-height"] .sc-hero__media {
+  height: var(--sc-media-height);
+}
+
+.sf-skin-shop-classic [style*="--sc-cols"] .sc-amazing__grid,
+.sf-skin-shop-classic [style*="--sc-cols"] .sc-grid {
+  grid-template-columns: repeat(var(--sc-cols), minmax(0, 1fr));
+}
+
+/* hideTitle is handled by the widget components; this is the safety net for
+   families that render a plain section title. */
+.sf-skin-shop-classic [data-hide-title] > :is(h1, h2, .sc-amazing__title, .sc-blog__sect) {
+  display: none;
 }

@@ -14,6 +14,7 @@ import { useResolvedWidget } from "./use-dynamic"
 import type { ColumnNode, DeviceMode, EditorApi, BuilderDocument, RuntimeContext, SectionNode, WidgetNode } from "../types"
 import { DND_NODE, DND_WIDGET } from "../types"
 import { BuilderGlobalsProvider, BuilderRuntimeProvider, useBuilderGlobals } from "./runtime"
+import { classicStyleVars } from "../classic-design"
 import { applyPreset, COMPONENT_TYPE, componentsCss, resolveInstance } from "../components"
 import { WidgetBody } from "./widgets"
 import { LAYOUT_CONTAINER_TYPES, layoutContainerStyle } from "./gap-widgets"
@@ -203,7 +204,11 @@ function WidgetBlock({ widget: own, device, editor, depth = 0 }: { widget: Widge
   const raw = editor ? styleToCss(mergeStyle(widget.style, device)) : undefined
   // In the editor, hidden widgets stay visible but faded so they can still be selected.
   const hiddenOnDevice = Boolean(editor && (raw?.display === "none" || widget.advanced?.hideOn?.[device] || widget.hidden))
-  const style = raw && hiddenOnDevice ? { ...raw, display: undefined, opacity: 0.35 } : raw
+  const classicVars = classicStyleVars(widget.props)
+  const base = raw && hiddenOnDevice ? { ...raw, display: undefined, opacity: 0.35 } : raw
+  const style = Object.keys(classicVars).length
+    ? ({ ...(base ?? {}), ...classicVars } as React.CSSProperties)
+    : base
   if ((widget.hidden || !conditionsPass) && !editor) return null
   return (
     <div
