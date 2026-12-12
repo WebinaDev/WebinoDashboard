@@ -22,6 +22,13 @@ jobs:
         run: |
           git fetch --depth 1 origin 5f9176a4f02e19e20af164ed58e8017ac93615ab
           git checkout -f 5f9176a4f02e19e20af164ed58e8017ac93615ab
+          # The base commit cannot boot phpunit at all: three suites redeclare
+          # TestCase::post() with private visibility. Drop only those helpers'
+          # declarations so the rest of the baseline can be measured.
+          sed -i 's/private function post(/private function postLegacy(/' \
+            tests/Feature/BankReconciliationTest.php tests/Feature/JournalPostingTest.php tests/Feature/TreasuryTest.php
+          sed -i 's/$this->post(/$this->postLegacy(/g' \
+            tests/Feature/BankReconciliationTest.php tests/Feature/JournalPostingTest.php tests/Feature/TreasuryTest.php
           git log --oneline -1
 
       - name: Composer
