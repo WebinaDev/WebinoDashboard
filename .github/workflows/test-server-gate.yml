@@ -13,7 +13,7 @@ jobs:
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 10
     steps:
-      - name: Containers, compose project and database
+      - name: Database availability and isolation options
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -22,43 +22,37 @@ jobs:
           set +e
           OUT=/tmp/env.txt
           {
-            echo "### docker ps"
+            echo "### Local postgres"
             echo '```'
-            docker ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}' 2>&1 | head -30
+            pg_isready 2>&1 | head -3
+            psql -w -h 127.0.0.1 -U postgres -c 'select version();' 2>&1 | head -3
             echo '```'
 
-            echo "### php inside the containers"
+            echo "### App .env on the runner host (if a checkout is deployed here)"
             echo '```'
-            for c in $(docker ps --format '{{.Names}}' 2>/dev/null); do
-              v=$(docker exec "$c" php -v 2>/dev/null | head -1)
-              [ -n "$v" ] && echo "$c => $v"
+            for d in /opt /srv /var/www /home; do
+              find "$d" -maxdepth 4 -name '.env' -path '*backend*' 2>/dev/null | head -3
             done
             echo '---(end)---'
             echo '```'
 
-            echo "### compose projects"
+            echo "### Docker can run a throwaway postgres?"
             echo '```'
-            docker compose ls 2>&1 | head -10
-            echo '```'
-
-            echo "### app reachability from the runner"
-            echo '```'
-            for u in http://127.0.0.1/api/v1/public/tenant http://127.0.0.1/up https://parisma.ir https://parisma.webinaagency.ir; do
-              code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "$u" || echo 000)
-              echo "$u -> $code"
-            done
-            echo '```'
-
-            echo "### .env / database config seen from inside the app container"
-            echo '```'
-            for c in $(docker ps --format '{{.Names}}' 2>/dev/null); do
-              if docker exec "$c" sh -lc 'test -f /var/www/html/.env || test -f /app/.env' 2>/dev/null; then
-                echo "container=$c"
-                docker exec "$c" sh -lc 'for f in /var/www/html/.env /app/.env; do [ -f "$f" ] && grep -E "^(APP_ENV|APP_URL|DB_CONNECTION|DB_HOST|DB_PORT|DB_DATABASE|DB_USERNAME)=" "$f"; done' 2>/dev/null
-                break
-              fi
-            done
+            docker info --format '{{.ServerVersion}} storage={{.Driver}}' 2>&1 | head -2
+            docker images --format '{{.Repository}}:{{.Tag}}' 2>&1 | head -15
             echo '---(end)---'
+            echo '```'
+
+            echo "### Network reach for a php image pull"
+            echo '```'
+            curl -s -o /dev/null -w 'registry-1.docker.io -> %{http_code}\n' --max-time 15 https://registry-1.docker.io/v2/ || echo "unreachable"
+            curl -s -o /dev/null -w 'getcomposer.org -> %{http_code}\n' --max-time 15 https://getcomposer.org/installer || echo "unreachable"
+            curl -s -o /dev/null -w 'nodejs.org -> %{http_code}\n' --max-time 15 https://nodejs.org/dist/ || echo "unreachable"
+            echo '```'
+
+            echo "### Postgres: can I create and drop a scratch database?"
+            echo '```'
+            psql -w -h 127.0.0.1 -U postgres -tAc "select rolcreatedb from pg_roles where rolname=current_user" 2>&1 | head -2
             echo '```'
           } > "$OUT"
 
