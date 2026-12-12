@@ -23,7 +23,7 @@ import {
 } from "../catalog"
 import { useCatalog } from "../storefront/use-catalog"
 import { fillDocumentTokens } from "../theme/tokens"
-import { propBool, propNum, propStr, parseLinks, linkAttrs, parseRows } from "../props"
+import { propBool, propNum, propStr, parseLinks, linkAttrs, parseRows, repeaterCells } from "../props"
 import { dividerStyle } from "../divider"
 import type { BuilderDocument, EditorApi, WidgetNode } from "../types"
 import { BuilderRuntimeProvider, useBuilderGlobals, useBuilderRuntime } from "./runtime"
@@ -153,6 +153,8 @@ const ClassicPromoTrio = dynamic(() => import("@/themes/ecommerce-classic/compon
 const ClassicRecentlyViewed = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicRecentlyViewed))
 const ClassicSpecialBanners = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicSpecialBanners))
 const ClassicStoryStrip = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicStoryStrip))
+const ShopClassicStoryStrip = dynamic(() => import("@/themes/shop-classic/components/home/story-strip").then((m) => m.StoryStrip))
+const ShopClassicAmazingOffers = dynamic(() => import("@/themes/shop-classic/components/home/amazing-offers").then((m) => m.AmazingOffers))
 const ClassicCollectionProducts = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home-blocks").then((m) => m.ClassicCollectionProducts))
 const ClassicPackageSide = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home-blocks").then((m) => m.ClassicPackageSide))
 const ClassicTasteBox = dynamic(() => import("@/themes/ecommerce-classic/components/classic-home").then((m) => m.ClassicTasteBox))
@@ -273,6 +275,20 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
         <CategoryWidget widget={widget} />
       )
     case "story-strip": {
+      if (runtime.themeSlug === "shop-classic") {
+        return (
+          <ShopClassicStoryStrip
+            title={propStr(widget.props, "title", "")}
+            limit={propNum(widget.props, "limit", 0)}
+            layout={propStr(widget.props, "layout", "rings") === "carousel" ? "carousel" : "rings"}
+            showCoverFrame={propBool(widget.props, "showCoverFrame", true)}
+            autoplay={propBool(widget.props, "autoplay", true)}
+            delayMs={propNum(widget.props, "delayMs", 5000)}
+            pauseOnInteraction={propBool(widget.props, "pauseOnInteraction", true)}
+            ringColor={propStr(widget.props, "ringColor", "")}
+          />
+        )
+      }
       const strip = (
         <ClassicStoryStrip
           title={propStr(widget.props, "title", "")}
@@ -326,8 +342,33 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "account":
     case "account-stub": // legacy alias
       return <WidgetIntro widget={widget}><AccountWidget /></WidgetIntro>
-    case "amazing-offers":
+    case "amazing-offers": {
+      if (runtime.themeSlug === "shop-classic") {
+        const layout = propStr(widget.props, "layout", "simple")
+        return (
+          <ShopClassicAmazingOffers
+            title={propStr(widget.props, "title", "پیشنهادهای شگفت‌انگیز")}
+            slogan={propStr(widget.props, "slogan", "تا ۵۰٪ تخفیف")}
+            bannerImage={propStr(widget.props, "bannerImage", "")}
+            bannerMobileImage={propStr(widget.props, "bannerMobileImage", "")}
+            bannerHref={propStr(widget.props, "bannerHref", "/amazing-offers")}
+            bannerAlt={propStr(widget.props, "bannerAlt", "")}
+            layout={layout === "slider" || layout === "banner" ? layout : "simple"}
+            source={propStr(widget.props, "source", "sale") as "sale" | "category" | "brand" | "products"}
+            categories={propStr(widget.props, "categories", "")}
+            brands={propStr(widget.props, "brands", "")}
+            productsCsv={propStr(widget.props, "productsCsv", "")}
+            exclude={propStr(widget.props, "exclude", "")}
+            count={propNum(widget.props, "count", propNum(widget.props, "limit", 8)) || 8}
+            sort={propStr(widget.props, "sort", "newest") as "newest" | "price" | "price_desc" | "discount"}
+            timerEnd={propStr(widget.props, "timerEnd", "")}
+            ctaLabel={propStr(widget.props, "ctaLabel", "مشاهده همه")}
+            showTimer={propBool(widget.props, "showTimer", true)}
+          />
+        )
+      }
       return <AmazingOffersBlockWidget widget={widget} />
+    }
     case "amazing-header":
       return <AmazingHeaderWidget widget={widget} />
     case "blog-slider":
@@ -836,6 +877,15 @@ type HeroSlide = { title: string; kicker: string; href: string; image: string; s
 
 const HERO_KEYS = ["title", "kicker", "href", "image", "sub", "cta", "mobileImage"]
 
+const HERO_MOBILE_KEYS = ["title", "href", "image", "alt"]
+
+/** «کلاسیک» reference: a separate mobile slider that replaces the desktop one under 768px. */
+function heroMobileRows(props: Record<string, unknown>): { title: string; href: string; image: string; alt: string }[] {
+  return repeaterCells(props.mobileSlides, HERO_MOBILE_KEYS)
+    .map(([title, href, image, alt]) => ({ title, href, image, alt }))
+    .filter((row) => (row.image || "").trim() || (row.title || "").trim())
+}
+
 function heroSlideRows(props: Record<string, unknown>): HeroSlide[] {
   return (parseRows(props.slides, HERO_KEYS) as unknown as HeroSlide[])
     .filter((row) => (row.title || "").trim() || (row.image || "").trim())
@@ -855,6 +905,7 @@ function HeroWidget({ widget }: { widget: WidgetNode }) {
   const heightMobile = propNum(widget.props, "sliderHeightMobile", 460)
   const eyebrow = propStr(widget.props, "eyebrow", "")
   const overlay = Math.max(0, Math.min(100, propNum(widget.props, "overlay", 0)))
+  const mobileSlides = heroMobileRows(widget.props)
 
   const go = (i: number) => setIndex(((i % n) + n) % n)
   useEffect(() => {
@@ -883,11 +934,23 @@ function HeroWidget({ widget }: { widget: WidgetNode }) {
     >
       {items.map((slide, i) => (
         <div key={i} className={`mh-hero-slide${i === index ? " is-on" : ""}`} aria-hidden={i !== index}>
-          {slide.image ? (
-            <div className="mh-hero-media">
-              <Img src={slide.image} alt={slide.title} priority={i === 0} sizes="100vw" />
-            </div>
-          ) : null}
+          {(() => {
+            const mobile = mobileSlides[i]
+            const imageSrc = mobile?.image || slide.image
+            const altText = mobile?.title || slide.title || mobile?.alt || ""
+            return imageSrc ? (
+              <div className="mh-hero-media">
+                {mobile?.image ? (
+                  <picture>
+                    <source media="(max-width: 767px)" srcSet={mobile.image} />
+                    <Img src={slide.image || mobile.image} srcSet={slide.image ? undefined : mobile.image} alt={altText} priority={i === 0} sizes="100vw" />
+                  </picture>
+                ) : (
+                  <Img src={imageSrc} alt={altText} priority={i === 0} sizes="100vw" />
+                )}
+              </div>
+            ) : null
+          })()}
           <div className="mh-hero-scrim" />
           {overlay > 0 ? <div className="mh-hero-scrim" style={{ background: `rgba(20,25,48,${overlay / 100})` }} /> : null}
           <div className="mh-hero-grain" />

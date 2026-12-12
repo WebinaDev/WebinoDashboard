@@ -253,6 +253,9 @@ const CORE_WIDGETS: WidgetDef[] = [
         { value: "3/4", label: "عمودی" },
       ] },
       { kind: "number", key: "radius", label: "گردی گوشه", min: 0, max: 40 },
+      // Reference banner grid: each item spans its own column count (col-xl-8 / col-xl-4 …).
+      { kind: "text", key: "spans", label: "پهنای هر بنر روی ۱۲ ستون (مثلاً 8,4 — خالی = مساوی)" },
+      { kind: "switch", key: "fullBleedMobile", label: "تمام‌عرض در موبایل" },
     ],
     create: () => node("banner-grid", { items: "", columns: 2, ratio: "16/7", radius: 16 }),
   },

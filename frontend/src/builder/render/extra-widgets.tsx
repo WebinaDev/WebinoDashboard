@@ -170,6 +170,11 @@ export function ProductQueryWidget({ widget }: { widget: WidgetNode }) {
 export function BannerGridWidget({ widget }: { widget: WidgetNode }) {
   const rows = repeaterCells(widget.props.items, ["image", "href", "alt", "mobileImage"])
   const cols = Math.max(1, Math.min(4, propNum(widget.props, "columns", 2)))
+  // Reference banner grid mixes widths: `spans="8,4"` puts the first banner on 8 columns.
+  const spans = String(widget.props.spans ?? "")
+    .split(/[,\s]+/)
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v >= 1 && v <= 12)
   const _ratio = propStr(widget.props, "ratio", "16/7")
   void _ratio
   const radius = Math.max(0, Math.min(40, propNum(widget.props, "radius", 16)))
@@ -197,7 +202,11 @@ export function BannerGridWidget({ widget }: { widget: WidgetNode }) {
           key={i}
           href={safeHref(href || "", "/shop")}
           className="sf-banner-grid__item block overflow-hidden bg-transparent"
-          style={{ borderRadius: radius, ["--sfc-banner-radius" as string]: `${radius}px` }}
+          style={{
+            borderRadius: radius,
+            ["--sfc-banner-radius" as string]: `${radius}px`,
+            ...(spans.length ? { gridColumn: `span ${Math.min(12, spans[i % spans.length] ?? Math.round(12 / cols))}` } : {}),
+          }}
         >
           {image ? (
             <picture>

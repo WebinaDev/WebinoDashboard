@@ -94,3 +94,12 @@ export const IconStar = (p: IconProps & { filled?: boolean }) => {
     </Svg>
   )
 }
+
+export const IconSend = (p: IconProps) => <Svg {...p}>
+  <path d="M21.5 3.5 2.5 10.8l7.2 2.4 2.4 7.3 9.4-17Z" />
+  <path d="M21.5 3.5 9.7 13.2" />
+</Svg>
+
+export const IconChevronRight = (p: IconProps) => <Svg {...p}>
+  <path d="m9 5 7 7-7 7" />
+</Svg>

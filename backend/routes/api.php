@@ -389,6 +389,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/compare/products/{productId}', [ProductCompareController::class, 'add'])->whereNumber('productId')->middleware('throttle:public-writes');
             Route::delete('/compare/products/{productId}', [ProductCompareController::class, 'remove'])->whereNumber('productId')->middleware('throttle:public-writes');
             Route::get('/product-stories', [ProductStoryController::class, 'publicIndex']);
+            Route::post('/product-stories/{story}/like', [ProductStoryController::class, 'publicLike'])->whereNumber('story')->middleware('throttle:public-writes');
+            Route::get('/product-stories/{story}/comments', [ProductStoryController::class, 'publicComments'])->whereNumber('story');
+            Route::post('/product-stories/{story}/comments', [ProductStoryController::class, 'publicComment'])->whereNumber('story')->middleware('throttle:public-writes');
             Route::get('/polls/{poll}', [PollController::class, 'publicShow'])->whereNumber('poll');
             Route::post('/polls/{poll}/vote', [PollController::class, 'publicVote'])->whereNumber('poll')->middleware('throttle:public-writes');
             Route::get('/wishlist/{token}', [PublicWishlistController::class, 'show']);
