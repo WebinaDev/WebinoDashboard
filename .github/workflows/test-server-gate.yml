@@ -1,19 +1,16 @@
 name: test-server-gate
-# Batch test gate for the classic work. Runs ONLY on the registered test runner.
-# Other runners (including the user's laptop) are not permitted.
 on:
   push:
     branches: [arena/4624cbfa-webinodashboard]
     paths: [".github/workflows/test-server-gate.yml"]
   workflow_dispatch:
-
 jobs:
   env-probe:
     name: Environment probe
     runs-on: [self-hosted, webinodashboard-test-server]
     timeout-minutes: 10
     steps:
-      - name: Inspect the CI php image
+      - name: Inspect the CI php image by id
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -21,10 +18,11 @@ jobs:
         run: |
           set +e
           OUT=/tmp/env.txt
+          IMG=$(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php | head -1 | awk '{print $2}')
           {
-            echo "### webina-ci/php83 contents"
+            echo "### php image id: $IMG"
             echo '```'
-            docker run --rm webina-ci/php83 sh -lc '
+            docker run --rm "$IMG" sh -lc '
               php -v | head -2
               echo "--- extensions ---"
               php -m | tr "\n" " "
@@ -33,30 +31,18 @@ jobs:
               for t in composer phpunit git node npm; do
                 command -v "$t" >/dev/null 2>&1 && echo "$t => $($t --version 2>&1 | head -1)" || echo "$t => MISSING"
               done
-              echo "--- app dir ---"
-              ls -la /var/www 2>/dev/null | head
               echo "--- pdo drivers ---"
               php -r "print_r(PDO::getAvailableDrivers());" 2>&1
+              echo "--- workdir ---"
+              pwd; ls -la | head -5
             ' 2>&1 | head -40
             echo '```'
-
-            echo "### postgres image present"
-            echo '```'
-            docker run --rm postgres:15-alpine postgres --version 2>&1 | head -2
-            echo '```'
           } > "$OUT"
-
           cat "$OUT" >> "$GITHUB_STEP_SUMMARY"
-
           python3 - "$OUT" <<'PYJSON' > /tmp/body.json
           import json, sys
           text = open(sys.argv[1], encoding="utf-8", errors="replace").read()[:60000]
           print(json.dumps({"body": "<!-- env-probe -->\n" + text}))
           PYJSON
-
-          curl -sS -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
-            --data @/tmp/body.json \
-            -o /tmp/resp.json -w "comment_http=%{http_code}\n"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/comments" --data @/tmp/body.json -o /tmp/resp.json -w "comment_http=%{http_code}\n"
