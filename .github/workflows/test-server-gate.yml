@@ -46,7 +46,19 @@ jobs:
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
             composer install --no-interaction --prefer-dist --no-progress
 
-      - name: phpunit
+      - name: phpunit (my suites, verbose)
+        run: |
+          set +e
+          # Focused run on the tests this work touches, with full failure output.
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" sh -lc \
+            'php artisan test --no-ansi \
+               --filter="ThemeCatalogTest|SiteTypeDemoSeederTest|SiteTypeProfilesBlogTest|SiteTypeThemeStabilityTest|EcommerceSiteTypeActivationTest"' \
+            > "$RUNNER_TEMP/focus.log" 2>&1
+          echo "EXIT=$?"
+          cat "$RUNNER_TEMP/focus.log" | tail -120
+
+      - name: phpunit (full)
         run: |
           set +e
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
@@ -87,3 +99,16 @@ jobs:
           curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
             --data @"$RUNNER_TEMP/body.json" -o /dev/null -w "comment=%{http_code}\n"
+
+          # Focused-run detail (the suites this work owns), posted separately.
+          if [ -f "$RUNNER_TEMP/focus.log" ]; then
+            python3 - "$RUNNER_TEMP/focus.log" "$RUNNER_TEMP/body2.json" <<'PYJSON'
+          import json, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          open(sys.argv[2], "w", encoding="utf-8").write(
+              json.dumps({"body": "<!-- focus-run -->\n```\n" + text[-55000:] + "\n```"}))
+          PYJSON
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+              --data @"$RUNNER_TEMP/body2.json" -o /dev/null -w "focus_comment=%{http_code}\n"
+          fi
