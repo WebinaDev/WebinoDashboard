@@ -64,7 +64,7 @@ export default async function SiteHomePage() {
     fallback: fallbackHome,
     runtime: {
       siteName: home?.tenant?.name,
-      themeSlug: home?.tenant?.active_theme_slug,
+      themeSlug,
     },
   })
   if (built) return built
