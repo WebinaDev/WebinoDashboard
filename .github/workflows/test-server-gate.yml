@@ -10,7 +10,15 @@ name: test-server-gate
 on:
   push:
     branches: [arena/4624cbfa-webinodashboard]
-    paths: [".github/workflows/test-server-gate.yml"]
+    paths:
+      - "frontend/src/**"
+      - "frontend/modules/**"
+      - "frontend/messages/**"
+      - "backend/app/**"
+      - "backend/tests/**"
+      - "backend/routes/**"
+      - "backend/config/**"
+      - ".github/workflows/test-server-gate.yml"
   workflow_dispatch:
 
 concurrency:
