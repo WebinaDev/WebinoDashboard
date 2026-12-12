@@ -1,6 +1,33 @@
 import type { ClassicThemeSettings, SiteBrandPalette, SiteBranding, StorefrontAppearanceColors } from "@/kernel/theme-types"
 
-/** Parisma-like classic storefront defaults (light). */
+/**
+ * Neutral storefront palette shipped to every new site.
+ *
+ * Deliberately colourless-brand: it must not reproduce any particular customer's
+ * identity. This used to be `PARISMA_PALETTE`, with the reference store's pink
+ * (#e775ae) and navy (#021959) as the default for every tenant — one store's brand
+ * pushed into every other site's starting point. The reference values are kept in
+ * `PARISMA_PALETTE` below for the admin preview only, never as a default.
+ */
+export const NEUTRAL_SITE_PALETTE: SiteBrandPalette = {
+  primary: "#0f8a8f",
+  secondary: "#1f2937",
+  accent: "#0f8a8f",
+  bg: "#ffffff",
+  surface: "#f3f5f8",
+  text: "#111827",
+  muted: "#4b5563",
+  text3: "#8b97b3",
+  navy: "#1f2937",
+  header: "#ffffff",
+  footer: "#ffffff",
+  border: "#e8edf3",
+}
+
+/**
+ * The reference store's identity, kept ONLY so the admin preview and colour maths
+ * have a stable baseline. Never assign this as a site default.
+ */
 export const PARISMA_PALETTE: SiteBrandPalette = {
   primary: "#e775ae",
   secondary: "#021959",
@@ -28,7 +55,7 @@ export const DEFAULT_SITE_BRANDING: SiteBranding = {
   font_body: "yekan-bakh",
   font_heading: "yekan-bakh",
   font_ui: "yekan-bakh",
-  palette: { ...PARISMA_PALETTE },
+  palette: { ...NEUTRAL_SITE_PALETTE },
   appearance: null,
 }
 

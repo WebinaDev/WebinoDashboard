@@ -1,6 +1,6 @@
 import type { SiteBranding } from "@/kernel/theme-types"
 
-import { DEFAULT_SITE_BRANDING, PARISMA_PALETTE } from "./branding"
+import { DEFAULT_SITE_BRANDING, NEUTRAL_SITE_PALETTE } from "./branding"
 
 export type SiteChromeProps = {
   siteName: string
@@ -18,7 +18,9 @@ export function resolveSiteBranding(branding?: Partial<SiteBranding> | null): Si
     font_body: branding?.font_body ?? font,
     font_heading: branding?.font_heading ?? font,
     font_ui: branding?.font_ui ?? font,
-    palette: { ...PARISMA_PALETTE, ...(branding?.palette ?? {}) },
+    // Start from the neutral palette, never the reference store's identity. A site
+    // that has configured its own colours overrides them one key at a time.
+    palette: { ...NEUTRAL_SITE_PALETTE, ...(branding?.palette ?? {}) },
     appearance: branding?.appearance ?? null,
   }
 }

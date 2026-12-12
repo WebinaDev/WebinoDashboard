@@ -191,3 +191,39 @@ test("template documents are pure builders, never a write path", async () => {
   assert.notEqual(a, b, "each call must return a fresh document object")
   assert.deepEqual(a, b, "and identical content")
 })
+
+/**
+ * Standing constraint: a reference site's *identity* may never be another site's
+ * default. The palette below was shipped as DEFAULT_SITE_BRANDING and merged into
+ * every resolved branding, so every new tenant started out pink and navy — the
+ * reference store's brand, in every other shop.
+ */
+test("no site default carries the reference store's palette", async () => {
+  const fs = await import("node:fs/promises")
+  const branding = await fs.readFile(new URL("../themes/shared/branding.ts", import.meta.url), "utf8")
+  const types = await fs.readFile(new URL("../themes/shared/types.ts", import.meta.url), "utf8")
+
+  const REFERENCE_COLOURS = ["#e775ae", "#021959", "#dc5f9d"]
+
+  // The defaults object is the one that ships; assert it is not the reference palette.
+  const defaultsStart = branding.indexOf("export const DEFAULT_SITE_BRANDING")
+  assert.ok(defaultsStart > 0, "DEFAULT_SITE_BRANDING must exist")
+  const defaults = branding.slice(defaultsStart, branding.indexOf("}", defaultsStart))
+  for (const colour of REFERENCE_COLOURS) {
+    assert.ok(
+      !defaults.includes(colour),
+      `DEFAULT_SITE_BRANDING must not ship the reference colour ${colour}`,
+    )
+  }
+  assert.ok(
+    defaults.includes("NEUTRAL_SITE_PALETTE"),
+    "the shipped default palette must be the neutral one",
+  )
+
+  // And resolution must not quietly merge the reference palette back in.
+  assert.ok(
+    !types.includes("PARISMA_PALETTE"),
+    "site branding resolution must not merge PARISMA_PALETTE into every site",
+  )
+  assert.ok(types.includes("NEUTRAL_SITE_PALETTE"), "resolution should start from the neutral palette")
+})
