@@ -16,14 +16,23 @@ jobs:
       - name: What is installed here
         run: |
           set +e
-          echo "--- tool versions ---"
+          OUT=/tmp/env.txt
+          {
+          echo "### Toolchain"
+          echo '```'
           for t in php composer node npm git sqlite3 psql mysql phpunit; do
             v=$(command -v "$t" >/dev/null 2>&1 && ("$t" --version 2>&1 | head -1) || echo "MISSING")
             echo "$t => $v"
           done
-          echo "--- php extensions ---"
-          php -m 2>/dev/null | tr '\n' ' ' | head -c 800 || echo "no php"
-          echo
-          echo "--- workspace layout ---"
+          echo '```'
+          echo "### PHP extensions"
+          echo '```'
+          php -m 2>/dev/null | tr '\n' ' ' | head -c 900 || echo "no php"
+          echo '```'
+          echo "### Workspace"
+          echo '```'
           pwd
           ls -la | head -15
+          echo '```'
+          } > "$OUT"
+          cat "$OUT" >> "$GITHUB_STEP_SUMMARY" 
