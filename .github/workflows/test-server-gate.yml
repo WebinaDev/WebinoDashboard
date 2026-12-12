@@ -121,11 +121,15 @@ jobs:
 
       - name: Node
         run: |
-          NODE_BIN=/opt/webinodashboard-runner/externals/node24/bin
-          test -x "$NODE_BIN/node" || { echo "node24 missing"; ls /opt/webinodashboard-runner/externals || true; exit 1; }
+          # The runner ships node under `externals` for its own actions; use it
+          # rather than requiring a system node.
+          NODE=$(find /opt -maxdepth 5 -type f -name node -path '*node*bin*' 2>/dev/null | head -1)
+          test -n "$NODE" || { echo "no node found under /opt"; find /opt -maxdepth 3 -type d | head -20; exit 1; }
+          NODE_BIN=$(dirname "$NODE")
+          echo "using $NODE_BIN"
           echo "$NODE_BIN" >> "$GITHUB_PATH"
           "$NODE_BIN/node" -v
-          "$NODE_BIN/npm" -v
+          ls "$NODE_BIN" | head
 
       - name: Install
         working-directory: frontend
