@@ -1,5 +1,6 @@
 name: baseline-check
-on: workflow_dispatch:
+on:
+  workflow_dispatch:
 jobs:
   baseline:
     name: Baseline backend suites at base 5f9176a
