@@ -780,6 +780,39 @@ jobs:
           done
           test "${ok:-0}" = "1" || { tail -60 "$RUNNER_TEMP/next.log"; exit 1; }
 
+      - name: Probe the storefront routes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          L="$RUNNER_TEMP/probe.log"
+          {
+            for path in / /shop /cart /checkout /account /product/brazil-santos; do
+              code=$(curl -s -o /tmp/body.html -w "%{http_code}" "http://127.0.0.1:3080$path")
+              size=$(wc -c < /tmp/body.html)
+              echo "=== $path → HTTP $code, ${size} bytes ==="
+              if [ "$code" != "200" ] || [ "$size" -lt 2000 ]; then
+                echo "--- first 400 chars ---"
+                head -c 400 /tmp/body.html; echo
+              fi
+            done
+            echo "=== cart body text ==="
+            curl -s "http://127.0.0.1:3080/cart" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' \n' | head -20
+            echo "=== activations ==="
+            curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" | head -c 1500
+            echo
+            echo "=== pages ==="
+            curl -s "http://127.0.0.1:3080/api/v1/public/pages/cart" | head -c 400; echo
+          } > "$L" 2>&1
+          cat "$L"
+          jq -Rs '{body: ("<!-- storefront-probe -->\n```\n" + . + "\n```")}' "$L" > "$RUNNER_TEMP/p.json" 2>/dev/null \
+            && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                 "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                 --data @"$RUNNER_TEMP/p.json" -o /dev/null -w "probe=%{http_code}\n"
+          exit 0
+
       - name: Run browser specs
         working-directory: frontend
         env:
