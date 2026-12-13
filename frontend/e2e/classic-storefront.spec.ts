@@ -34,7 +34,16 @@ async function reachable(page: Page): Promise<boolean> {
     // Generous but below the test budget: a dev-mode first compile of a route can
     // take several seconds even when the API is fast.
     const res = await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45_000 })
-    return Boolean(res && res.status() < 500)
+    if (!res || res.status() >= 500) return false
+
+    // domcontentloaded fires while the shell is still streaming: the first cold
+    // hit served the document before the header chunk arrived, which read as
+    // "no <header>" on attempt 1 and passed on retry. Wait for the storefront
+    // shell itself, then for React to take over, so every caller starts from a
+    // hydrated page instead of racing the stream.
+    await expect(page.locator(".sf-shell, header").first()).toBeAttached({ timeout: 45_000 })
+    await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 45_000 })
+    return true
   } catch (err) {
     if (!ALLOW_SKIP) {
       throw new Error(
@@ -74,29 +83,41 @@ test.describe("classic storefront — public shop", () => {
   })
 
   test("mega menu opens on hover and exposes category links", async ({ page }) => {
-    const header = page.locator("header").first()
-    // The trigger carries a category or a "همه دسته‌ها"-style label.
-    const trigger = header
-      .locator('[class*="mega"], [class*="category"], button')
-      .filter({ hasText: /دسته|محصولات|فروشگاه|همه/ })
-      .first()
+    // The classic header publishes its mega menu as `.sc-mega` with a
+    // `.sc-mega__trigger` button; hovering the wrapper opens the panel. Earlier
+    // versions of this spec guessed at `[class*="megamenu"]` / `[role="menu"]`,
+    // which matched a node with no links and failed for the wrong reason.
+    const mega = page.locator(".sc-mega").first()
+    await expect(mega, "the classic header rendered no mega-menu trigger").toBeVisible({ timeout: 15_000 })
 
-    if (!(await trigger.count())) {
-      test.info().annotations.push({ type: "note", description: "no mega-menu trigger in this navigation" })
-      return
-    }
+    const trigger = mega.locator(".sc-mega__trigger").first()
+    await expect(trigger).toBeVisible()
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
 
-    await trigger.hover()
-    // A mega panel is either opened as a dropdown or as its own column set.
-    const panel = page.locator('[class*="megamenu"], [class*="sc-mega"], [role="menu"]').first()
+    await mega.hover()
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
+
+    const panel = page.locator(".sc-mega__panel").first()
     await expect(panel).toBeVisible({ timeout: 5_000 })
 
-    // Real catalog categories come from the catalog API; the panel must link somewhere real.
+    // The panel is built from real catalog categories; every link must point at a
+    // real route. An empty catalog renders the honest "no categories yet" message,
+    // which this asserts against explicitly instead of accepting zero links.
     const links = panel.locator("a[href]")
-    expect(await links.count()).toBeGreaterThan(0)
-    const href = await links.first().getAttribute("href")
-    expect(href).toBeTruthy()
-    expect(href).not.toBe("#")
+    const empty = panel.locator(".sc-mega__empty")
+    if (await empty.count()) {
+      throw new Error(
+        "the mega menu reported no categories; the seeded catalog must contain at least one published category",
+      )
+    }
+    const count = await links.count()
+    expect(count, "the mega menu exposed no links").toBeGreaterThan(0)
+
+    for (let i = 0; i < Math.min(count, 5); i++) {
+      const href = await links.nth(i).getAttribute("href")
+      expect(href, "a mega-menu link had no href").toBeTruthy()
+      expect(href).not.toBe("#")
+    }
   })
 
   test("shop archive lists products with real prices", async ({ page }) => {
@@ -206,17 +227,20 @@ test.describe("classic storefront — mobile", () => {
     const burger = page.locator('header button[aria-label*="منو"], header [class*="burger"], header [class*="hamburger"]').first()
     await expect(burger, "the mobile header has no burger button").toBeVisible({ timeout: 15_000 })
 
-    // Wait until the burger is wired to React before tapping: tapping a server-
-    // rendered button whose handler has not hydrated does nothing at all, which is
-    // what "the drawer never opens" looked like.
-    await expect
-      .poll(async () => burger.evaluate((el) => Boolean((el as HTMLElement).onclick)), { timeout: 15_000 })
-      .toBe(true)
-      .catch(() => null)
-
-    await burger.tap()
-    // `.sc-drawer` is the component's own class, and role="dialog" the a11y contract.
+    // Tapping a server-rendered button before React hydrates does nothing, which is
+    // exactly what "the drawer never opens" looked like. `onclick` cannot detect
+    // this: React 19 delegates events at the root and never assigns `.onclick`, so
+    // that probe resolved false and was swallowed. Tap, and if nothing happened,
+    // wait for hydration and tap again — bounded, and it still fails loudly.
     const drawer = page.locator('.sc-drawer, [role="dialog"]').first()
+    await burger.tap()
+
+    if (!(await drawer.count())) {
+      await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 30_000 })
+      await expect(burger).toBeEnabled()
+      await burger.tap()
+    }
+
     await expect(drawer).toBeVisible({ timeout: 15_000 })
 
     // The mobile search lives inside the drawer and must accept typing.
@@ -257,21 +281,37 @@ test.describe("classic storefront — builder settings", () => {
     await page.getByRole("button", { name: /ورود|sign in|login/i }).click()
     await page.waitForURL(/\/dashboard(\/|$)/, { timeout: 30_000 })
 
-    // The home builder route is the same document the storefront renders.
-    await page.goto("/dashboard/builder/home", { waitUntil: "domcontentloaded" })
+    // The theme editor is a real, registered settings panel. (Note: there is no
+    // `/dashboard/builder/home` route — builder documents are addressed by numeric
+    // id — so the old assertion was checking a 404.)
+    await page.goto("/dashboard/settings/site/theme", { waitUntil: "domcontentloaded" })
+    await expect(page.locator("body")).not.toContainText(/not found|۴۰۴|404/i)
 
-    // The inspector must expose a text field for the selected widget — this is the
-    // "every setting is editable" requirement, checked by presence rather than by
-    // assuming a particular widget is selected.
-    const inspector = page.locator('[class*="inspector"], [class*="field-panel"], [data-testid*="inspector"]').first()
-    test.skip(!(await inspector.count()), "builder inspector markup changed — update this selector")
+    // The theme panel must expose editable controls. This is the "editable theme
+    // settings" requirement: presence of real inputs, not a particular widget.
+    const controls = page.locator("input, textarea, select, [role=\"switch\"], button[aria-pressed]")
+    await expect.poll(
+      async () => await controls.count(),
+      { message: "the theme editor rendered no editable controls", timeout: 30_000 },
+    ).toBeGreaterThan(0)
 
-    const textField = inspector.locator('input[type="text"], textarea').first()
-    if (await textField.count()) {
-      await expect(textField).toBeEditable()
+    // Every matched control must be operable. Text-like fields are also "editable";
+    // switches and selects are only required to be enabled, since `toBeEditable`
+    // does not apply to them.
+    const count = Math.min(await controls.count(), 20)
+    for (let i = 0; i < count; i++) {
+      const control = controls.nth(i)
+      await expect(control).toBeVisible()
+      const tag = await control.evaluate((el) => el.tagName.toLowerCase())
+      if (tag === "input" || tag === "textarea") {
+        await expect(control).toBeEditable()
+      } else {
+        await expect(control).toBeEnabled()
+      }
     }
 
-    // And the chrome documents (header/footer) are reachable as first-class pages.
+    // And the chrome document for the header is a first-class editor surface, which
+    // is what makes the header mega-limits editable at all.
     await page.goto("/dashboard/builder/chrome/header", { waitUntil: "domcontentloaded" })
     await expect(page.locator("body")).not.toContainText(/not found|۴۰۴/i)
   })

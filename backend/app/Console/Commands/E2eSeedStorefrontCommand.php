@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Kernel\TenantActivationService;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\Tenant;
 use App\Support\E2e\E2eDatabaseGuard;
@@ -232,6 +233,34 @@ class E2eSeedStorefrontCommand extends Command
      */
     private function seedStateFixtures(Tenant $tenant): void
     {
+        // The storefront's navigation is built from real catalog categories, and the
+        // demo seeder only creates one — and none at all when the tenant already
+        // exists (which is always the case here). Without these the mega menu
+        // honestly renders "no categories yet", which the specs would be asserting
+        // against an empty store rather than a working one.
+        $category = Category::query()->firstOrCreate(
+            ['tenant_id' => $tenant->id, 'slug' => 'e2e-demo-category'],
+            [
+                'name' => 'نمونهٔ دسته‌بندی',
+                'description' => 'دستهٔ نمونه برای آزمون منوی کلاسیک.',
+                'sort_order' => 0,
+                'status' => 'publish',
+                'meta' => ['e2e' => true],
+            ],
+        );
+
+        $child = Category::query()->firstOrCreate(
+            ['tenant_id' => $tenant->id, 'slug' => 'e2e-demo-child'],
+            [
+                'name' => 'نمونهٔ زیردسته',
+                'description' => 'زیردستهٔ نمونه برای آزمون منوی کلاسیک.',
+                'sort_order' => 0,
+                'status' => 'publish',
+                'parent_id' => $category->id,
+                'meta' => ['e2e' => true],
+            ],
+        );
+
         $fixtures = [
             ['slug' => 'e2e-state-unavailable', 'name' => 'نمونهٔ ناموجود', 'type' => 'simple', 'price' => 1200000, 'attrs' => ['is_sold_out' => true, 'manage_stock' => true, 'stock' => 0]],
             ['slug' => 'e2e-state-call', 'name' => 'نمونهٔ استعلام قیمت', 'type' => 'simple', 'price' => 1500000, 'attrs' => ['lock_price' => true]],
@@ -239,7 +268,8 @@ class E2eSeedStorefrontCommand extends Command
             // JSON, so that is where an honest fixture puts it.
             ['slug' => 'e2e-state-external', 'name' => 'نمونهٔ فروشگاه دیگر', 'type' => 'external', 'price' => 2000000, 'attrs' => ['meta' => ['external_url' => 'https://example.com/e2e-external']]],
             ['slug' => 'e2e-state-free', 'name' => 'نمونهٔ رایگان', 'type' => 'simple', 'price' => 0, 'attrs' => []],
-            ['slug' => 'e2e-state-simple', 'name' => 'نمونهٔ عادی', 'type' => 'simple', 'price' => 900000, 'attrs' => []],
+            // In a category, so the mega menu has a real link to the catalog.
+            ['slug' => 'e2e-state-simple', 'name' => 'نمونهٔ عادی', 'type' => 'simple', 'price' => 900000, 'attrs' => ['category_id' => $child->id]],
         ];
 
         foreach ($fixtures as $fixture) {

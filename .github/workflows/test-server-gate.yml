@@ -726,6 +726,11 @@ jobs:
             echo "SESSION_DRIVER=file"
             echo "QUEUE_CONNECTION=sync"
             echo "LOG_CHANNEL=stderr"
+            # The seeder creates this admin in the throwaway database, so the browser
+            # job can drive the real builder. Without these the builder spec skipped
+            # instead of testing — a skip standing in for a missing fixture.
+            echo "PLAYWRIGHT_ADMIN_EMAIL=admin@example.com"
+            echo "PLAYWRIGHT_ADMIN_PASSWORD=password"
           } > "$RUNNER_TEMP/e2e.env"
           chmod 600 "$RUNNER_TEMP/e2e.env"
           # The database file must be writable by the container user; sqlite creates
