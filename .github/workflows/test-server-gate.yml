@@ -1116,7 +1116,12 @@ jobs:
               t();
             '
           echo "=== specs ==="
+          # The admin credentials must reach the container. They were written to
+          # e2e.env but only the API/php containers got that file, so the builder
+          # spec saw empty vars and skipped itself — a skip standing in for a
+          # missing fixture, which is exactly what must not happen in a gate.
           docker run --rm --network host \
+            --env-file "$RUNNER_TEMP/e2e.env" \
             -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
             -v "$PWD:/src" -w /src "$PW_IMAGE" \
             npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts

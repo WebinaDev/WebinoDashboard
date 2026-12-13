@@ -112,9 +112,13 @@ test.describe("classic storefront — public shop", () => {
     await search.fill("قهوه")
 
     // Submitting must actually navigate to the search route with the query bound.
+    // `router.push` is a client-side navigation: reading page.url() right after
+    // waitForLoadState raced it. Wait for the URL itself, which is the assertion.
     await search.press("Enter")
-    await page.waitForLoadState("domcontentloaded")
-    expect(page.url()).toMatch(/search|جستجو|\?q=/)
+    await page.waitForURL(/search|جستجو|\?q=/, { timeout: 20_000 })
+    // The term the shopper typed must travel with the navigation; a bare redirect
+    // to /shop would satisfy the regex above without searching for anything.
+    expect(decodeURIComponent(page.url())).toContain("قهوه")
   })
 
   test("mega menu opens on hover and exposes category links", async ({ page }) => {
@@ -332,7 +336,13 @@ test.describe("classic storefront — builder settings", () => {
   test("editing a widget setting in the builder reaches the storefront", async ({ page }) => {
     const email = process.env.PLAYWRIGHT_ADMIN_EMAIL
     const password = process.env.PLAYWRIGHT_ADMIN_PASSWORD
-    test.skip(!email || !password, "set PLAYWRIGHT_ADMIN_EMAIL / PLAYWRIGHT_ADMIN_PASSWORD to run")
+    // No skip. The gate provisions this admin in the throwaway database and passes
+    // the credentials into the browser container, so their absence is a harness
+    // failure — and a skip there is what let this requirement go untested.
+    expect(
+      email && password,
+      "PLAYWRIGHT_ADMIN_EMAIL / PLAYWRIGHT_ADMIN_PASSWORD were not provided to the browser job",
+    ).toBeTruthy()
 
     await page.goto("/login", { waitUntil: "domcontentloaded" })
     // The login form's fields carry stable ids; the visible labels are translated,
