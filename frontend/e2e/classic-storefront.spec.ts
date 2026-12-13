@@ -18,19 +18,36 @@ import { expect, test, type Page } from "@playwright/test"
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3080"
 
+/**
+ * Whether the stack is reachable.
+ *
+ * Skips are the reason this suite once reported "11 skipped" and exit 0 — a green
+ * job that asserted nothing. So a skip is only allowed when the runner has been
+ * told the stack is intentionally absent (`E2E_ALLOW_SKIP=1`, for running the file
+ * locally without a backend). In CI the stack is provisioned before the specs run,
+ * so being unreachable is a failure of the harness, and the spec says so.
+ */
+const ALLOW_SKIP = process.env.E2E_ALLOW_SKIP === "1"
+
 async function reachable(page: Page): Promise<boolean> {
   try {
-    const res = await page.goto("/", { waitUntil: "domcontentloaded", timeout: 15_000 })
+    const res = await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30_000 })
     return Boolean(res && res.status() < 500)
-  } catch {
+  } catch (err) {
+    if (!ALLOW_SKIP) {
+      throw new Error(
+        `the storefront at ${baseURL} is unreachable (${(err as Error).message}). ` +
+          "The browser job provisions the stack before running these specs, so this is a " +
+          "harness failure, not a reason to skip. Set E2E_ALLOW_SKIP=1 to run without a backend.",
+      )
+    }
     return false
   }
 }
 
 test.describe("classic storefront — public shop", () => {
   test.beforeEach(async ({ page }) => {
-    const up = await reachable(page)
-    test.skip(!up, `no stack at ${baseURL} — start the compose web service to run these`)
+    await reachable(page)
     // A storefront that ships a hero must not be blank.
     await expect(page.locator("body")).not.toBeEmpty()
   })
@@ -134,15 +151,16 @@ test.describe("classic storefront — product states", () => {
 
   for (const { state, expect: pattern } of STATES) {
     test(`a product in the «${state}» state is labelled truthfully`, async ({ page }) => {
-      const up = await reachable(page)
-      test.skip(!up, `no stack at ${baseURL}`)
+      await reachable(page)
 
       // Find a real product in that state from the public catalog rather than guess a slug.
-      const res = await page.request.get(`${baseURL}/api/v1/public/catalog?limit=60`).catch(() => null)
-      test.skip(!res?.ok(), "catalog endpoint unavailable")
+      const res = await page.request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
+      expect(res.ok(), `catalog endpoint answered ${res.status()}`).toBeTruthy()
       const json = await res.json().catch(() => null)
       const products: Array<Record<string, unknown>> = Array.isArray(json?.data?.products) ? json.data.products : []
-      test.skip(!products.length, "empty catalog")
+      // The gate seeds a demo catalog before these specs run. An empty one means
+      // provisioning failed, and skipping here is what let a 404 storefront look green.
+      expect(products.length, "the seeded catalog is empty").toBeGreaterThan(0)
 
       const match = products.find((p) => {
         const stock = String(p.stock_status ?? p.stockStatus ?? "").toLowerCase()
@@ -152,7 +170,10 @@ test.describe("classic storefront — product states", () => {
         if (state === "external") return String(p.type ?? "").toLowerCase() === "external"
         return false
       })
-      test.skip(!match, `this store has no product in the «${state}» state`)
+      expect(
+        match,
+        `the seeded catalog has no product in the «${state}» state — this spec exists to check that state, so its absence is a fixture failure, not a pass`,
+      ).toBeTruthy()
 
       await page.goto(`/product/${match!.slug}`, { waitUntil: "domcontentloaded" })
       await expect(page.locator("body")).toContainText(pattern)
@@ -164,12 +185,11 @@ test.describe("classic storefront — mobile", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
   test("mobile header opens the drawer and the search panel works", async ({ page }) => {
-    const up = await reachable(page)
-    test.skip(!up, `no stack at ${baseURL}`)
+    await reachable(page)
 
     // The burger is the only way into navigation on a phone.
     const burger = page.locator('header button[aria-label*="منو"], header [class*="burger"], header [class*="hamburger"]').first()
-    test.skip(!(await burger.count()), "no burger found")
+    expect(await burger.count(), "the mobile header has no burger button").toBeGreaterThan(0)
 
     await burger.tap()
     const drawer = page.locator('[class*="drawer"], [class*="mobile"], [role="dialog"]').first()
@@ -185,8 +205,7 @@ test.describe("classic storefront — mobile", () => {
   })
 
   test("mobile viewport does not overflow horizontally", async ({ page }) => {
-    const up = await reachable(page)
-    test.skip(!up, `no stack at ${baseURL}`)
+    await reachable(page)
 
     // A horizontal scrollbar on a 390px phone is a real layout defect on this theme.
     const overflow = await page.evaluate(

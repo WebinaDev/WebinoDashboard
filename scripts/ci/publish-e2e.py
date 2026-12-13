@@ -58,7 +58,7 @@ def main() -> int:
     except OSError as exc:
         text = f"(no browser log: {exc})"
 
-    head, n_passed, n_failed, _, _ = summarise(text)
+    head, n_passed, n_failed, n_skipped, _ = summarise(text)
     body = f"{TAG}\n{head}\n\n```\n{text[-TAIL:]}\n```"
 
     token, repo, sha = (os.environ.get(k, "") for k in ("GH_TOKEN", "REPO", "SHA"))
@@ -89,7 +89,16 @@ def main() -> int:
     #   * any failing spec, even if others passed (4 passed / 2 failed went green).
     if rc != 0 or n_passed == 0 or n_failed > 0:
         print(
-            f"e2e verdict: FAIL (exit={rc}, passed={n_passed}, failed={n_failed})",
+            f"e2e verdict: FAIL (exit={rc}, passed={n_passed}, "
+            f"failed={n_failed}, skipped={n_skipped})",
+            file=sys.stderr,
+        )
+        return 1
+    # A run where everything skipped is not coverage. "11 skipped" with exit 0 is
+    # precisely how this gate looked green while asserting nothing.
+    if n_skipped > 0:
+        print(
+            f"e2e verdict: FAIL ({n_skipped} specs skipped — a skipped spec proves nothing)",
             file=sys.stderr,
         )
         return 1
