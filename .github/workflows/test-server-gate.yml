@@ -818,22 +818,21 @@ jobs:
           set +e
           L="$RUNNER_TEMP/probe.log"
           {
+            echo "=== route status (body length only) ==="
             for path in / /shop /cart /checkout /account /product/brazil-santos; do
-              code=$(curl -s -o /tmp/body.html -w "%{http_code}" "http://127.0.0.1:3080$path")
-              size=$(wc -c < /tmp/body.html)
-              echo "=== $path → HTTP $code, ${size} bytes ==="
-              if [ "$code" != "200" ] || [ "$size" -lt 2000 ]; then
-                echo "--- first 400 chars ---"
-                head -c 400 /tmp/body.html; echo
-              fi
+              out=$(curl -s -o /tmp/b.html -w "%{http_code} %{size_download}" "http://127.0.0.1:3080$path")
+              echo "$path -> $out"
             done
-            echo "=== cart body text ==="
-            curl -s "http://127.0.0.1:3080/cart" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' \n' | head -20
             echo "=== activations ==="
-            curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" | head -c 1500
+            curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" | head -c 800
             echo
-            echo "=== pages ==="
-            curl -s "http://127.0.0.1:3080/api/v1/public/pages/cart" | head -c 400; echo
+            echo "=== catalog ==="
+            curl -s "http://127.0.0.1:3080/api/v1/public/catalog?limit=3" | head -c 600
+            echo
+            echo "=== cart: does the rendered page mention the empty state? ==="
+            curl -s "http://127.0.0.1:3080/cart" | grep -c "sc-cart" || echo "0 sc-cart markers"
+            echo "=== cart: is it a next error page? ==="
+            curl -s "http://127.0.0.1:3080/cart" | grep -c "__next_error__" || echo "0 next-error markers"
           } > "$L" 2>&1
           cat "$L"
           jq -Rs '{body: ("<!-- storefront-probe -->\n```\n" + . + "\n```")}' "$L" > "$RUNNER_TEMP/p.json" 2>/dev/null \

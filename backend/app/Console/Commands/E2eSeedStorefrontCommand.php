@@ -3,8 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Kernel\TenantActivationService;
+use App\Models\Product;
 use App\Models\Tenant;
 use Illuminate\Console\Command;
+use Throwable;
 
 /**
  * Provision a storefront in a throwaway database so the browser specs have
@@ -33,14 +35,15 @@ class E2eSeedStorefrontCommand extends Command
 
     public function handle(TenantActivationService $activations): int
     {
-        // Guard: never touch a database that could hold real data. The gate runs
-        // against sqlite; the test suite runs sqlite/:memory:. Anything else (mysql,
-        // pgsql) is somebody's real installation.
         $connection = config('database.default');
-        $driver = config("database.connections.{$connection}.driver");
+        $driver = (string) config("database.connections.{$connection}.driver");
         $database = (string) config("database.connections.{$connection}.database");
 
-        $safe = app()->environment('testing')
+        // Print the decisions, not just the outcome: this command previously failed
+        // without saying which check refused or how far it got.
+        $this->line("env={$this->laravel->environment()} connection={$connection} driver={$driver} database={$database}");
+
+        $safe = $this->laravel->environment('testing')
             || $driver === 'sqlite'
             || str_contains($database, 'e2e')
             || str_contains($database, ':memory:');
@@ -51,7 +54,22 @@ class E2eSeedStorefrontCommand extends Command
             return self::FAILURE;
         }
 
-        $tenant = Tenant::query()->first();
+        try {
+            return $this->provision($activations);
+        } catch (Throwable $e) {
+            $this->error('provisioning threw: '.$e->getMessage());
+            $this->line($e->getFile().':'.$e->getLine());
+            $this->line(substr($e->getTraceAsString(), 0, 4000));
+
+            return self::FAILURE;
+        }
+    }
+
+    private function provision(TenantActivationService $activations): int
+    {
+        $this->line('tenants before: '.Tenant::query()->count());
+
+        $tenant = Tenant::query()->orderBy('id')->first();
         if (! $tenant) {
             $slug = 'e2e-shop';
             $tenant = Tenant::query()->create([
@@ -72,10 +90,13 @@ class E2eSeedStorefrontCommand extends Command
         $activations->applySiteType($tenant, $siteType);
         $tenant->refresh();
 
-        $published = $activations->activationsForTenant($tenant->id);
+        $published = $activations->activationsForTenant((int) $tenant->id);
         $this->info("site type: {$siteType}");
         $this->info('active theme: '.($tenant->active_theme_slug ?? '(none)'));
         $this->info('activations: '.count($published));
+
+        $products = Product::query()->where('tenant_id', $tenant->id)->count();
+        $this->info("products: {$products}");
 
         if (count($published) === 0) {
             $this->error('No activations were granted — the storefront will 404.');
@@ -83,15 +104,14 @@ class E2eSeedStorefrontCommand extends Command
             return self::FAILURE;
         }
 
-        $products = \App\Models\Product::query()->where('tenant_id', $tenant->id)->count();
-        $this->info("products: {$products}");
-
         // The specs need at least one product to exercise the archive and a product page.
         if ($products < 1) {
             $this->error('The storefront has no products — the catalog specs cannot pass.');
 
             return self::FAILURE;
         }
+
+        $this->info('storefront provisioned');
 
         return self::SUCCESS;
     }
