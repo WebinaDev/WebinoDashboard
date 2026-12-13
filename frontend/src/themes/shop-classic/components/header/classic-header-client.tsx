@@ -196,7 +196,14 @@ function LiveSearch({
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState(false)
-  const [history, setHistory] = useState<string[]>(() => (typeof window === "undefined" ? [] : readHistory()))
+  // Start empty and fill from localStorage in an effect.
+  //
+  // Reading localStorage in the initialiser made the first client render differ
+  // from the server's, which is a hydration mismatch: React discards the server
+  // tree and re-renders, and during that window the header's handlers are not
+  // attached — hovering the mega menu or tapping the burger did nothing. Starting
+  // from the same empty list on both sides keeps hydration clean.
+  const [history, setHistory] = useState<string[]>([])
   const [hits, setHits] = useState<ShopProduct[]>([])
   const [searching, setSearching] = useState(false)
   const wrap = useRef<HTMLFormElement>(null)
@@ -204,6 +211,10 @@ function LiveSearch({
   const narrow = useIsNarrow()
 
   const ajaxActive = settings.ajaxSearch && (!narrow || settings.ajaxSearchMobile)
+
+  useEffect(() => {
+    setHistory(readHistory())
+  }, [])
 
   useEffect(() => {
     if (!open || !ajaxActive || !q) return

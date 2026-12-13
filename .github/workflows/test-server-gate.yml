@@ -1126,25 +1126,33 @@ jobs:
           fi
           python3 "$GITHUB_WORKSPACE/scripts/ci/publish-e2e.py" "$F" --exit 1 >/dev/null 2>&1
 
-          # The Next server log is the only place a hydration failure or a client
-          # exception shows up. Without it a suite whose every render assertion
-          # passes and whose every interaction assertion fails is undiagnosable from
-          # the Playwright output alone.
+          exit 0
+
+      - name: Publish the Next server log and browser console errors
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
           {
             echo "<!-- next-log -->"
-            echo "### Next.js server log (hydration / client errors)"
+            echo "### Next.js server log"
             echo
             echo '```'
-            sed -e 's/[[:cntrl:]]//g' "$RUNNER_TEMP/next.log" 2>/dev/null | tail -120 || echo "(no next.log)"
+            sed -e 's/[[:cntrl:]]//g' "$RUNNER_TEMP/next.log" 2>/dev/null | tail -120
             echo '```'
             echo
-            echo "### browser console (first errors)"
+            echo "### browser console / page errors in the spec output"
             echo
             echo '```'
-            sed -e 's/[[:cntrl:]]//g' "$F" 2>/dev/null | grep -iE "console (error|warning)|hydrat|Uncaught|Minified React" | head -40 || true
+            sed -e 's/[[:cntrl:]]//g' "$RUNNER_TEMP/e2e.log" 2>/dev/null \
+              | grep -iE "pageerror|console\.error|hydrat|Uncaught|Minified React|requestfailed" | head -40
             echo '```'
           } > "$RUNNER_TEMP/next-comment.md"
-          gh api -X POST "repos/$REPO/commits/$SHA/comments" -F body=@"$RUNNER_TEMP/next-comment.md" >/dev/null 2>&1 || true
+          gh api -X POST "repos/$REPO/commits/$SHA/comments" -F body=@"$RUNNER_TEMP/next-comment.md" >/dev/null 2>&1
+          echo "posted diagnostics"
           exit 0
 
       - name: Tear down

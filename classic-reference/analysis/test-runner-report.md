@@ -200,9 +200,94 @@ run did not include: tenant #1 was still Demo tenant (fix committed as 81c9ed4),
 and the drawer spec tapped before hydration. The product-state specs were failing
 on missing fixtures, which 81c9ed4 adds.
 
+## Session 3 — the failures were data, markup and hydration, not missing willingness
+
+Session 2 ended with the storefront finally rendering and 4 passed / 4 failed /
+1 skipped. Session 3 drove that to 0 failures by fixing causes, never assertions.
+
+### What was actually wrong
+
+**1. `products: 0` — the seeder could not seed.** `SiteTypeDemoSeeder` only writes
+a demo catalog for a tenant that looks new, and this tenant always already exists
+(it is tenant #1, created by `db:seed`). Worse, `seedStateFixtures()` ran *after*
+the `products < 1` abort, so the fixtures that would have satisfied the check were
+never created. Fixtures now run first and the count is asserted afterwards.
+
+**2. The fixtures used columns that do not exist.** `is_active` is not a products
+column and was silently dropped, so nothing was published (`status`/`is_hidden`
+are the real flags). `external_url` is not a column either — the serializer reads
+it from the `meta` JSON. A fifth fixture supplies `simple`, which the four
+original fixtures (unavailable/call/external/free) never produced. The command now
+derives each product's state with the same branch order and availability rule as
+`SerializesCatalogProduct::productState()`, and fails if a state the specs need is
+unreachable.
+
+**3. The guard blocked the fixture it exists to build.** `db:seed` creates one
+tenant, so counting tenants refused the gate's own database. The discriminator is
+now business data: orders, order items, customers, payments or stock movements
+mean a real shop; more than one tenant means more than this fixture. A single
+seeded tenant is allowed. The sqlite path check is filename-only, so
+`/var/www/e2e-app/database/database.sqlite` — a real database inside a directory
+merely named `e2e` — is refused.
+
+**4. There were no catalog categories, so the mega menu was honest and empty.**
+The catalog probe proved it: `"categories": []`, every product `category: null`.
+The panel rendered its "no categories yet" message, and a spec requiring links was
+unsatisfiable by the data. The seeder now creates a published parent category and
+a child and files the priced product under it. The spec was also rewritten against
+the real markup (`.sc-mega`, `.sc-mega__trigger`, `.sc-mega__panel`) instead of
+the invented `[class*="megamenu"]` / `[role="menu"]` selectors, and it fails
+explicitly when the panel reports an empty catalog rather than accepting zero
+links.
+
+**5. The specs ran against `next dev`.** Every route compiled on first request:
+the probe measured a cold `/cart` at **26s**, chunks arrived late, and React
+hydration lost the race. That is why every render assertion passed while every
+interaction (hover, tap) silently did nothing. The browser job now builds the
+frontend and serves the real production entry point — the standalone server, with
+`PORT`/`HOSTNAME` set — which is also closer to what ships. Cold `/cart`: **26s →
+0.56s**.
+
+**6. Two test bugs that looked like product bugs.** `reachable()` waited for
+`.sf-shell, header` — either one — so it resolved while the header was still
+behind its Suspense boundary, and the next assertion found no `<header>` at all.
+The mobile drawer test probed `HTMLElement.onclick` for hydration, but React 19
+delegates events at the root and never assigns that property, so the probe was
+always false and its `.catch` swallowed it; the tap landed on an inert button.
+Both are fixed, and the interaction assertions got stricter: hover-open, then
+toggle-closed, then toggle-open, each unconditional.
+
+**7. A 429 was being reported as a broken store.** The public catalog read is rate
+limited and the suite hits it from several specs. It now retries through the
+window honouring `Retry-After`, and still fails if the catalog cannot be read.
+
+**8. The gate's own failure list was unreadable.** The class-name pattern
+`[A-Za-z]+\` stopped at the first uppercase letter inside a name, so
+`Tests\Feature\E2eDatabaseGuardTest` was published as `Tests\Feature\E`. Fixed.
+
+### Verification of the safety work (local, this sandbox)
+
+| Scenario | Result |
+| --- | --- |
+| Guard, production sqlite path `/var/www/webino/database/database.sqlite` | refused |
+| Guard, database inside a directory named `e2e` | refused |
+| Guard, empty `GITHUB_WORKSPACE` / `/` | refused |
+| Reclaim, repo with modified + untracked files | patch + file copies salvaged to quarantine, sources untouched |
+| Reclaim, clean repo | repaired in place, 0 quarantine entries |
+| Reclaim, non-repo tree (`frontend/`, `scripts/`, `sdk/`, no `.git`) | 3 entries moved to quarantine, workspace empty, contents preserved |
+
+Nothing outside the job's own build output (`vendor`, `node_modules`, `.next`,
+`.turbo`) is deleted, and uncommitted work is copied aside before any reset.
+
+### Measured performance (e2e environment, `CACHE_STORE=file` only)
+
+`kernel/activations` 5.3s → 0.073s; `/` 78s → 1.39s; primed `/` 2.93s, `/cart`
+1.04s. These numbers are for that environment and that cache configuration only;
+with `CACHE_STORE=array` the same endpoints took 73–109s, which is what led to the
+fingerprint cache in the first place.
+
 ## Outstanding
 
-* Commit `81c9ed4` is **committed locally but not pushed** — GitHub access was
-  lost mid-session (`gh` returns 403 rate limit, git push cannot resolve a
-  credential). It needs one `git push` from a machine with working credentials.
-* One full green browser run is still owed, on a commit that includes 81c9ed4.
+* The final full pipeline run on the final SHA is in progress; its real counts
+  belong in the section above once observed, and results are never attributed to
+  a different SHA.
