@@ -370,8 +370,13 @@ test.describe("classic storefront — builder settings", () => {
       // The page navigates to /setup when the tenant's setup is not complete and
       // to /dashboard when it is — both are correct, and the seeded tenant is the
       // former. Waiting only for /dashboard is what failed.
+      // Both branches resolve: an uncaught waitForURL rejection would surface as a
+      // bare TimeoutError before the diagnostic below could run.
       const settled = await Promise.race([
-        page.waitForURL(/\/dashboard(\/|$)|\/setup(\/|$)/, { timeout: 30_000 }).then(() => "navigated"),
+        page
+          .waitForURL(/\/dashboard(\/|$)|\/setup(\/|$)/, { timeout: 30_000 })
+          .then(() => "navigated")
+          .catch(() => "timeout"),
         page.waitForTimeout(31_000).then(() => "timeout"),
       ])
 
