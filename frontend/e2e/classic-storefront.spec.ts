@@ -350,13 +350,27 @@ test.describe("classic storefront — builder settings", () => {
     await expect(page.locator("#email")).toBeVisible({ timeout: 20_000 })
     await page.locator("#email").fill(email!)
     await page.locator("#password").fill(password!)
+    // A click before hydration submits nothing and looks exactly like bad
+    // credentials, so wait until the document is fully loaded first.
+    await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 30_000 })
+
+    const submitted = page
+      .waitForURL(/\/dashboard|\/account\/change-password/, { timeout: 30_000 })
+      .then(() => "navigated")
+      .catch(() => "timeout")
+
     await page.locator('form button[type="submit"]').first().click()
 
     // The seeded admin is created with `password_must_change`, so a correct login
     // lands on the forced password change first. That is the product's real
     // behaviour, not a detour to route around: complete it, then continue as the
     // user would. Waiting only for /dashboard here is what failed.
-    await page.waitForURL(/\/dashboard|\/account\/change-password/, { timeout: 30_000 })
+    if ((await submitted) !== "navigated") {
+      const body = (await page.locator("body").innerText().catch(() => "")).slice(0, 400)
+      throw new Error(
+        `login did not navigate away from ${page.url()}. Body said: ${body.replace(/\s+/g, " ")}`,
+      )
+    }
 
     if (/\/account\/change-password/.test(page.url())) {
       // The form's fields carry stable ids: current_password, password,
