@@ -24,7 +24,11 @@ on:
 
 concurrency:
   group: gate-${{ github.ref }}
-  cancel-in-progress: true
+  # There is ONE self-hosted runner. Cancelling an in-flight run kills whatever
+  # git/docker operation it is in the middle of, and the next six runs then die at
+  # actions/checkout because the workspace was left half-written with no .git.
+  # Queue instead — a run that waits is cheap, a wedged workspace is not.
+  cancel-in-progress: false
 
 jobs:
   backend:
@@ -46,16 +50,17 @@ jobs:
           sudo git worktree prune 2>/dev/null
           # Root-owned leftovers from docker runs are not removable as the runner user.
           sudo chown -R "$(id -u):$(id -g)" .git 2>/dev/null
-          # The real wedge: after a cancelled run the workspace was left with no `.git`
-          # at all (only stray frontend/ scripts/ sdk/ directories). `actions/checkout`
-          # then cannot clean or reuse it and fails on every subsequent run. A workspace
-          # that is not a git repository carries nothing worth keeping, so empty it.
-          if [ ! -d .git ]; then
-            echo "no .git here — emptying the workspace for a fresh clone"
-            find . -mindepth 1 -maxdepth 1 -exec sudo rm -rf {} + 2>/dev/null \
-              || find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
-          fi
-          echo "cleanup done"
+          # The wedge that cost six consecutive runs: an interrupted checkout leaves a
+          # directory that is *not* a git repository (no .git, stray frontend/ sdk/
+          # folders, some of them root-owned from docker). `actions/checkout` cannot
+          # clean or reuse that and fails forever. A workspace is disposable — every
+          # job re-clones from the same commit — so empty it every time, unconditionally.
+          # `-n` keeps sudo from waiting on a password prompt that will never come.
+          echo "emptying the workspace"
+          cd "$GITHUB_WORKSPACE"
+          sudo -n rm -rf ./* ./.[!.]* ./..?* 2>/dev/null
+          rm -rf ./* ./.[!.]* ./..?* 2>/dev/null
+          echo "cleanup done — workspace now holds:"
           ls -la | head -10
           {
             echo "=== pwd ==="; pwd
