@@ -799,9 +799,18 @@ jobs:
       - name: Start the storefront
         working-directory: frontend
         env:
+          # Two different data paths, and both are needed:
+          #   API_PROXY_TARGET  drives the /api/* rewrite for the browser's own requests;
+          #   INTERNAL_API_URL  is what getServerApiBase() uses for server-side reads.
+          # Only the first was set. Without the second, getServerApiBase() returns ""
+          # and every serverFetch returns null, so getPublicActivations() was [] and
+          # resolveSiteRoute() 404'd every storefront path. The home page still rendered
+          # because it falls back to the theme template without needing activations.
           API_PROXY_TARGET: http://127.0.0.1:${{ env.API_PORT }}
+          INTERNAL_API_URL: http://127.0.0.1:${{ env.API_PORT }}
           NEXT_PUBLIC_API_URL: ""
         run: |
+          echo "server-side API base: $INTERNAL_API_URL"
           nohup npx next dev -p 3080 -H 0.0.0.0 > "$RUNNER_TEMP/next.log" 2>&1 &
           for i in $(seq 1 60); do
             if curl -fsS -o /dev/null http://127.0.0.1:3080/; then echo "storefront up"; ok=1; break; fi
