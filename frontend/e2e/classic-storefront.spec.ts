@@ -351,7 +351,23 @@ test.describe("classic storefront — builder settings", () => {
     await page.locator("#email").fill(email!)
     await page.locator("#password").fill(password!)
     await page.locator('form button[type="submit"]').first().click()
-    await page.waitForURL(/\/dashboard(\/|$)/, { timeout: 30_000 })
+
+    // The seeded admin is created with `password_must_change`, so a correct login
+    // lands on the forced password change first. That is the product's real
+    // behaviour, not a detour to route around: complete it, then continue as the
+    // user would. Waiting only for /dashboard here is what failed.
+    await page.waitForURL(/\/dashboard|\/account\/change-password/, { timeout: 30_000 })
+
+    if (/\/account\/change-password/.test(page.url())) {
+      // The form's fields carry stable ids: current_password, password,
+      // password_confirmation.
+      const next = process.env.PLAYWRIGHT_ADMIN_NEW_PASSWORD ?? "password2"
+      await page.locator("#current_password").fill(password!)
+      await page.locator("#password").fill(next)
+      await page.locator("#password_confirmation").fill(next)
+      await page.locator('form button[type="submit"]').first().click()
+      await page.waitForURL(/\/dashboard(\/|$)/, { timeout: 30_000 })
+    }
 
     // The theme editor is a real, registered settings panel. (Note: there is no
     // `/dashboard/builder/home` route — builder documents are addressed by numeric
