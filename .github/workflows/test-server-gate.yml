@@ -1072,9 +1072,11 @@ jobs:
           echo "image $PW_IMAGE (playwright $IMAGE_VERSION)"
           echo "lock resolves: $(node -e 'const l=require("./package-lock.json");console.log(Object.entries(l.packages).filter(([k])=>k.endsWith("playwright/test")).map(([,v])=>v.version).join(","))' 2>/dev/null || echo unknown)"
           echo "=== aligning the client to the image ==="
-          docker run --rm --network host -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
-            -v "$PWD:/src" -w /src "$PW_IMAGE" \
-            npm i -D "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund
+          # Install the client that matches the image, and do not let a stale lock
+          # decide: package-lock pins 1.62.1 while the image provides 1.65.1, and
+          # the API check proves the mismatch by failing to find the browser binary.
+          docker run --rm --network host -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            npm i -D "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund --no-package-lock
           LINK_EXIT=$?
           echo "=== npm i EXIT=$LINK_EXIT ==="
           if [ "$LINK_EXIT" -ne 0 ]; then
@@ -1115,17 +1117,35 @@ jobs:
               };
               t();
             '
+          # Confirm the client is the image's version before spending the spec
+          # budget on a mismatch that fails every test in ~4ms.
+          RESOLVED="$(docker run --rm -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            node -e 'console.log(require("@playwright/test/package.json").version)' 2>/dev/null)"
+          echo "resolved @playwright/test: ${RESOLVED:-unknown} (image $IMAGE_VERSION)"
+          MISMATCH=0
+          if [ "${RESOLVED:-}" != "$IMAGE_VERSION" ]; then
+            echo "::error::playwright client ${RESOLVED:-unknown} does not match image $IMAGE_VERSION — every spec would fail to launch a browser"
+            MISMATCH=1
+          fi
+
           echo "=== specs ==="
           # The admin credentials must reach the container. They were written to
           # e2e.env but only the API/php containers got that file, so the builder
           # spec saw empty vars and skipped itself — a skip standing in for a
           # missing fixture, which is exactly what must not happen in a gate.
-          docker run --rm --network host \
-            --env-file "$RUNNER_TEMP/e2e.env" \
-            -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
-            -v "$PWD:/src" -w /src "$PW_IMAGE" \
-            npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts
-          SPEC_EXIT=$?
+          if [ "$MISMATCH" = "1" ]; then
+            # Running is pointless: no browser can launch, and 11 four-millisecond
+            # failures say nothing about the storefront. Fail with the real reason.
+            echo "skipping the spec run: the Playwright client does not match the image" | tee "$RUNNER_TEMP/e2e.log"
+            SPEC_EXIT=1
+          else
+            docker run --rm --network host \
+              --env-file "$RUNNER_TEMP/e2e.env" \
+              -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+              -v "$PWD:/src" -w /src "$PW_IMAGE" \
+              npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts
+            SPEC_EXIT=$?
+          fi
           echo "=== playwright EXIT=$SPEC_EXIT ==="
           # The exit code has to leave the group through a file. PIPESTATUS[0] would
           # otherwise be the status of the last command in the group — an echo that
