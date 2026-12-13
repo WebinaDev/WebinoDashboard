@@ -131,32 +131,99 @@ class E2eSeedStorefrontCommand extends Command
         $this->line('tenant_modules commerce: '.($tm ? ('enabled='.($tm->enabled ? '1' : '0').' licensed='.($tm->licensed ? '1' : '0')) : 'MISSING'));
 
 
-        $products = Product::query()->where('tenant_id', $tenant->id)->count();
-        $this->info("products: {$products}");
-
         if (count($published) === 0) {
             $this->error('No activations were granted — the storefront will 404.');
 
             return self::FAILURE;
         }
 
+        // Fixtures are created BEFORE the product assertion, not after it.
+        //
+        // SiteTypeDemoSeeder only seeds when the tenant looks new or empty, and this
+        // tenant always already exists (it is tenant #1, created by db:seed), so the
+        // demo catalog was never written and the count below was 0 — which failed the
+        // command *before* the fixtures that would have satisfied it were created.
+        $this->seedStateFixtures($tenant);
+
+        $products = Product::query()->where('tenant_id', $tenant->id)->count();
+        $this->info("products: {$products}");
+
         // The specs need at least one product to exercise the archive and a product page.
         if ($products < 1) {
-            $this->error('The storefront has no products — the catalog specs cannot pass.');
+            $this->error('The storefront has no products after seeding fixtures — the catalog specs cannot pass.');
 
             return self::FAILURE;
         }
 
-        // The browser specs assert that each of the six product states is labelled
-        // honestly. The demo seeder only creates plain priced products, so nothing
-        // exercised the other states and the specs either skipped or failed on a
-        // missing fixture. Create one product per state, derived the same way the
-        // API derives it (see SerializesCatalogProduct::productState).
-        $this->seedStateFixtures($tenant);
+        // Verify the fixtures produce the states the specs ask for, using the same
+        // derivation the API uses — a slug list would prove nothing about what the
+        // storefront is actually told.
+        $this->assertStatesReachable($tenant);
 
         $this->info('storefront provisioned');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Fail if any state the browser specs assert on is not reachable from the
+     * catalog. The spec treats a missing state as a fixture failure — deliberately,
+     * so a broken seeder cannot pass as "nothing to test" — which means the seeder
+     * has to guarantee the states exist.
+     */
+    private function assertStatesReachable(Tenant $tenant): void
+    {
+        /** @var array<int, string> $states */
+        $states = Product::query()
+            ->where('tenant_id', $tenant->id)
+            ->get()
+            ->map(fn (Product $p) => $this->deriveState($p))
+            ->unique()
+            ->values()
+            ->all();
+
+        $required = ['simple', 'unavailable', 'call', 'external'];
+        $missing = array_values(array_diff($required, $states));
+
+        $this->line('product states present: '.implode(', ', $states));
+
+        if ($missing !== []) {
+            // Fail rather than warn: the specs assert these states exist, so a
+            // seeder that cannot produce them must not let the browser job proceed.
+            throw new RuntimeException('missing product states: '.implode(', ', $missing));
+        }
+    }
+
+    /**
+     * Mirror of SerializesCatalogProduct::productState() for the fields this command
+     * sets. Kept deliberately small: it is a fixture check, not a second source of
+     * truth for the API.
+     */
+    private function deriveState(Product $product): string
+    {
+        $type = (string) ($product->type ?? '');
+
+        // Same order as SerializesCatalogProduct::productState(), including how
+        // availability is computed (`is_available && ! is_sold_out`). Diverging here
+        // would let the seeder certify a state the API never reports.
+        if ($type === 'external') {
+            return 'external';
+        }
+
+        if ($type === 'variable' || $product->variants()->exists()) {
+            return 'variable';
+        }
+
+        $available = (bool) $product->is_available && ! $product->is_sold_out;
+        if (! $available) {
+            return 'unavailable';
+        }
+
+        if (! empty($product->lock_price)) {
+            return 'call';
+        }
+
+        return (int) $product->price_minor > 0 ? 'simple' : 'free';
     }
 
     /**
