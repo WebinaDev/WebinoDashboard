@@ -69,21 +69,33 @@ class E2eSeedStorefrontCommand extends Command
     {
         $this->line('tenants before: '.Tenant::query()->count());
 
+        // The gate's storefront is ALWAYS the first tenant.
+        //
+        // TenantResolver::resolveFromRequest() falls back to `orderBy('id')->first()`
+        // whenever the request names a host it cannot match — and the storefront's
+        // server-side reads send `X-Tenant-Domain: 127.0.0.1`, which matches nothing.
+        // So tenant #1 is what every request resolves to. `db:seed` creates tenant #1
+        // as "demo" (domain `localhost`) with no theme and no activations; reusing it
+        // left the storefront rendering Demo tenant's empty shell and the product
+        // pages showing the wrong name.
+        //
+        // So take tenant #1 and make it the e2e storefront, whatever db:seed named it.
         $tenant = Tenant::query()->orderBy('id')->first();
+        $attributes = [
+            'name' => (string) $this->option('tenant-name'),
+            'domain' => 'localhost', // the resolved host for 127.0.0.1 requests
+            'license_key' => 'e2e',
+            'setup_completed' => true,
+            'store_display_name' => (string) $this->option('tenant-name'),
+            'default_currency' => 'IRR',
+        ];
+
         if (! $tenant) {
-            $slug = 'e2e-shop';
-            $tenant = Tenant::query()->create([
-                'name' => (string) $this->option('tenant-name'),
-                'slug' => $slug,
-                'domain' => $slug.'.test',
-                'license_key' => 'e2e',
-                'setup_completed' => true,
-                'store_display_name' => (string) $this->option('tenant-name'),
-                'default_currency' => 'IRR',
-            ]);
+            $tenant = Tenant::query()->create($attributes + ['slug' => 'e2e-shop']);
             $this->info("created tenant #{$tenant->id} ({$tenant->slug})");
         } else {
-            $this->info("using existing tenant #{$tenant->id} ({$tenant->slug})");
+            $tenant->fill($attributes)->save();
+            $this->info("reconfigured tenant #{$tenant->id} ({$tenant->slug}) as the e2e storefront");
         }
 
         $siteType = (string) $this->option('site-type');

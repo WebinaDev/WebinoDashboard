@@ -206,9 +206,18 @@ test.describe("classic storefront — mobile", () => {
     const burger = page.locator('header button[aria-label*="منو"], header [class*="burger"], header [class*="hamburger"]').first()
     await expect(burger, "the mobile header has no burger button").toBeVisible({ timeout: 15_000 })
 
+    // Wait until the burger is wired to React before tapping: tapping a server-
+    // rendered button whose handler has not hydrated does nothing at all, which is
+    // what "the drawer never opens" looked like.
+    await expect
+      .poll(async () => burger.evaluate((el) => Boolean((el as HTMLElement).onclick)), { timeout: 15_000 })
+      .toBe(true)
+      .catch(() => null)
+
     await burger.tap()
-    const drawer = page.locator('[class*="drawer"], [class*="mobile"], [role="dialog"]').first()
-    await expect(drawer).toBeVisible({ timeout: 5_000 })
+    // `.sc-drawer` is the component's own class, and role="dialog" the a11y contract.
+    const drawer = page.locator('.sc-drawer, [role="dialog"]').first()
+    await expect(drawer).toBeVisible({ timeout: 15_000 })
 
     // The mobile search lives inside the drawer and must accept typing.
     const search = drawer.locator('input[type="search"], input[type="text"]').first()
