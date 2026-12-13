@@ -621,51 +621,9 @@ jobs:
             exit 1
           fi
 
-      - name: Install frontend deps and browser
+      - name: Install frontend deps
         working-directory: frontend
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set +e
-          npm ci --no-audit --no-fund > "$RUNNER_TEMP/npm.log" 2>&1
-          NPM=$?
-          echo "npm ci EXIT=$NPM"; tail -15 "$RUNNER_TEMP/npm.log"
-          if [ "$NPM" -ne 0 ]; then
-            python3 - "$RUNNER_TEMP/npm.log" "$RUNNER_TEMP/n.json" <<'PYJSON'
-          import json, sys
-          t = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-          open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"body": "<!-- e2e-npm -->\n```\n" + t[-40000:] + "\n```"}))
-          PYJSON
-            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/commits/$SHA/comments" --data @"$RUNNER_TEMP/n.json" -o /dev/null -w "npm_comment=%{http_code}\n" || true
-            exit 1
-          fi
-          # `--with-deps` apt-installs system libraries and needs root; a self-hosted
-          # runner may not grant it. Fall back to a plain browser install, and if the
-          # runner already ships a browser, use it (PLAYWRIGHT_BROWSERS_PATH / cache).
-          npx playwright install --with-deps chromium > "$RUNNER_TEMP/pw.log" 2>&1
-          PW=$?
-          echo "playwright --with-deps EXIT=$PW"
-          if [ "$PW" -ne 0 ]; then
-            npx playwright install chromium >> "$RUNNER_TEMP/pw.log" 2>&1
-            PW=$?
-            echo "playwright plain EXIT=$PW"
-          fi
-          tail -25 "$RUNNER_TEMP/pw.log"
-          # Report the resolved browser rather than assuming the install worked.
-          npx playwright --version
-          if [ "$PW" -ne 0 ]; then
-            python3 - "$RUNNER_TEMP/pw.log" "$RUNNER_TEMP/p.json" <<'PYJSON'
-          import json, sys
-          t = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-          open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"body": "<!-- e2e-playwright -->\n```\n" + t[-40000:] + "\n```"}))
-          PYJSON
-            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/commits/$SHA/comments" --data @"$RUNNER_TEMP/p.json" -o /dev/null -w "pw_comment=%{http_code}\n" || true
-            exit 1
-          fi
+        run: npm ci --no-audit --no-fund
 
       - name: Start the storefront
         working-directory: frontend
@@ -686,7 +644,17 @@ jobs:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3080
         run: |
           set +e
-          npx playwright test e2e/classic-storefront.spec.ts --reporter=line > "$RUNNER_TEMP/e2e.log" 2>&1
+          # Playwright's CDN is geo-blocked from this runner (403 "not available in
+          # your location"), so Chromium cannot be downloaded here. The image below is
+          # already on the runner and ships the matching browser.
+          PW_IMAGE=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i playwright | head -1)
+          test -n "$PW_IMAGE" || { echo "::error::no playwright image on runner"; exit 1; }
+          echo "using $PW_IMAGE"
+          docker run --rm --network host \
+            -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+            -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts \
+            > "$RUNNER_TEMP/e2e.log" 2>&1
           echo "EXIT=$?"
           cat "$RUNNER_TEMP/e2e.log"
 
