@@ -78,8 +78,14 @@ if [ -d .git ] && git rev-parse --git-dir >/dev/null 2>&1; then
     echo "  modified/untracked entries: $(wc -l < "$Q/salvage/status.txt" 2>/dev/null || echo 0)"
   fi
   echo "workspace is a valid checkout — repaired in place, nothing deleted"
-else
-  # --- 3b. Not a repository: quarantine, never delete -----------------------
+elif [ -n "$(ls -A 2>/dev/null)" ]; then
+  # --- 3b. Not a repository, but not empty: quarantine, never delete --------
+  #
+  # A tree with no .git cannot be checked out over: actions/checkout refuses to
+  # overwrite unknown files and the job dies before running anything. This is the
+  # state the runner kept reaching — leftover frontend/, scripts/, sdk/ from an
+  # earlier run with no repository around them — so the contents are moved aside
+  # (never deleted) to leave a clean directory for the checkout to populate.
   echo "workspace is not a git repository — quarantining its contents (nothing deleted)"
   moved=0
   for entry in .[!.]* ..?* *; do
@@ -91,6 +97,9 @@ else
   if [ "$moved" -eq 0 ] && [ -n "$(ls -A 2>/dev/null)" ]; then
     echo "::error::could not empty the workspace — checkout will fail; inspect $Q"
   fi
+else
+  # --- 3c. Not a repository and already empty: nothing to do ---------------
+  echo "workspace is empty"
 fi
 
 # --- 4. Bound the quarantine so the disk does not fill ----------------------

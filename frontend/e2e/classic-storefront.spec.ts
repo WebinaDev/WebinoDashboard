@@ -41,7 +41,10 @@ async function reachable(page: Page): Promise<boolean> {
     // "no <header>" on attempt 1 and passed on retry. Wait for the storefront
     // shell itself, then for React to take over, so every caller starts from a
     // hydrated page instead of racing the stream.
-    await expect(page.locator(".sf-shell, header").first()).toBeAttached({ timeout: 20_000 })
+    // The shell attaches early but the header streams in behind a Suspense
+    // boundary, so waiting for either one let the specs start against a document
+    // whose header had not arrived yet. Wait for the storefront header itself.
+    await expect(page.locator("header").first()).toBeAttached({ timeout: 30_000 })
     await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 20_000 })
     return true
   } catch (err) {
@@ -227,8 +230,18 @@ test.describe("classic storefront — product states", () => {
   let catalog: CatalogItem[] = []
 
   test.beforeAll(async ({ request }) => {
-    const res = await request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
-    expect(res.ok(), `catalog endpoint answered ${res.status()}`).toBeTruthy()
+    // Public catalog reads are rate limited, and the whole suite legitimately hits
+    // this endpoint from several specs. A 429 here is the limiter doing its job, not
+    // a broken store — so wait for the window and retry, honouring Retry-After. The
+    // assertion still fails if the catalog truly cannot be read.
+    let res = await request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
+    for (let attempt = 0; attempt < 5 && res.status() === 429; attempt++) {
+      const retryAfter = Number(res.headers()["retry-after"])
+      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 5_000 * (attempt + 1)
+      await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, 30_000)))
+      res = await request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
+    }
+    expect(res.ok(), `catalog endpoint answered ${res.status()} after retries`).toBeTruthy()
     const json = await res.json().catch(() => null)
     // The public catalog returns `data.items`; reading `data.products` here is how
     // this spec concluded the seeded catalog was empty while the shop page rendered
@@ -322,9 +335,12 @@ test.describe("classic storefront — builder settings", () => {
     test.skip(!email || !password, "set PLAYWRIGHT_ADMIN_EMAIL / PLAYWRIGHT_ADMIN_PASSWORD to run")
 
     await page.goto("/login", { waitUntil: "domcontentloaded" })
-    await page.getByLabel(/email|ایمیل/i).fill(email!)
-    await page.locator('input[type="password"]').fill(password!)
-    await page.getByRole("button", { name: /ورود|sign in|login/i }).click()
+    // The login form's fields carry stable ids; the visible labels are translated,
+    // so matching on label text tied the spec to the current locale.
+    await expect(page.locator("#email")).toBeVisible({ timeout: 20_000 })
+    await page.locator("#email").fill(email!)
+    await page.locator("#password").fill(password!)
+    await page.locator('form button[type="submit"]').first().click()
     await page.waitForURL(/\/dashboard(\/|$)/, { timeout: 30_000 })
 
     // The theme editor is a real, registered settings panel. (Note: there is no
