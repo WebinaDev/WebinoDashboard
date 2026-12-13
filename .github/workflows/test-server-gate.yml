@@ -704,6 +704,35 @@ jobs:
             exit 1
           fi
 
+      - name: Provision a storefront in the throwaway database
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          # `migrate` + `db:seed` leaves activations empty, so every storefront route
+          # 404s and each browser spec silently skips itself — the job was green while
+          # testing nothing. This provisions a real ecommerce tenant (activations,
+          # shop-classic theme, demo catalog) before the specs run.
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            --env-file "$RUNNER_TEMP/e2e.env" \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan webino:e2e-seed-storefront --no-interaction' \
+            > "$RUNNER_TEMP/seed.log" 2>&1
+          CODE=$?
+          echo "seed EXIT=$CODE"
+          cat "$RUNNER_TEMP/seed.log"
+          if [ "$CODE" -ne 0 ]; then
+            jq -Rs '{body: ("<!-- e2e-seed -->\n```\n" + . + "\n```")}' "$RUNNER_TEMP/seed.log" \
+              > "$RUNNER_TEMP/s.json" 2>/dev/null \
+              && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+                   -H "Accept: application/vnd.github+json" \
+                   "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                   --data @"$RUNNER_TEMP/s.json" -o /dev/null -w "seed comment=%{http_code}\n"
+            exit 1
+          fi
+
       - name: Start the API
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
