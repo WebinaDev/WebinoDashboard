@@ -889,6 +889,23 @@ jobs:
             npm i -D "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund
           LINK_EXIT=$?
           echo "=== npm i EXIT=$LINK_EXIT ==="
+          echo "=== connectivity from inside the browser container ==="
+          docker run --rm --network host -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+            -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            node -e '
+              const t = async () => {
+                const url = (process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3080") + "/cart";
+                try {
+                  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+                  const body = await r.text();
+                  console.log("fetch:", r.status, body.length, "bytes from", url);
+                  console.log("has sc-cart:", body.includes("sc-cart"));
+                } catch (e) {
+                  console.log("fetch FAILED from", url, "->", e.name, e.message);
+                }
+              };
+              t();
+            '
           echo "=== specs ==="
           docker run --rm --network host \
             -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
