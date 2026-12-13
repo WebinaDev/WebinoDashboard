@@ -33,7 +33,7 @@ async function reachable(page: Page): Promise<boolean> {
   try {
     // Generous but below the test budget: a dev-mode first compile of a route can
     // take several seconds even when the API is fast.
-    const res = await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45_000 })
+    const res = await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30_000 })
     if (!res || res.status() >= 500) return false
 
     // domcontentloaded fires while the shell is still streaming: the first cold
@@ -41,8 +41,8 @@ async function reachable(page: Page): Promise<boolean> {
     // "no <header>" on attempt 1 and passed on retry. Wait for the storefront
     // shell itself, then for React to take over, so every caller starts from a
     // hydrated page instead of racing the stream.
-    await expect(page.locator(".sf-shell, header").first()).toBeAttached({ timeout: 45_000 })
-    await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 45_000 })
+    await expect(page.locator(".sf-shell, header").first()).toBeAttached({ timeout: 20_000 })
+    await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 20_000 })
     return true
   } catch (err) {
     if (!ALLOW_SKIP) {
@@ -56,8 +56,40 @@ async function reachable(page: Page): Promise<boolean> {
   }
 }
 
+/**
+ * Surface browser-side failures in the run log.
+ *
+ * A client exception or a React hydration error makes every render assertion keep
+ * passing (the server HTML is correct) while every interaction silently does
+ * nothing, because no handler was ever attached. Without this, that state is
+ * indistinguishable from "the feature is broken", which is how it was first read.
+ */
+function watchBrowser(page: Page): string[] {
+  const problems: string[] = []
+  page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`))
+  page.on("console", (msg) => {
+    if (msg.type() === "error") problems.push(`console.error: ${msg.text()}`)
+  })
+  page.on("requestfailed", (req) => {
+    // Chunk requests are how a hydration failure usually shows itself.
+    if (/\.js(\?|$)/.test(req.url())) problems.push(`requestfailed: ${req.url()}`)
+  })
+  return problems
+}
+
+/** Fail the test if the browser reported a hydration or chunk failure. */
+function expectNoBrowserProblems(problems: string[]): void {
+  const fatal = problems.filter((p) =>
+    /hydrat|Minified React error|requestfailed|is not a function|Cannot read/i.test(p),
+  )
+  expect(fatal, `the browser reported failures:\n${fatal.join("\n")}`).toEqual([])
+}
+
 test.describe("classic storefront — public shop", () => {
+  let problems: string[] = []
+
   test.beforeEach(async ({ page }) => {
+    problems = watchBrowser(page)
     await reachable(page)
     // A storefront that ships a hero must not be blank.
     await expect(page.locator("body")).not.toBeEmpty()
@@ -94,7 +126,16 @@ test.describe("classic storefront — public shop", () => {
     await expect(trigger).toBeVisible()
     await expect(trigger).toHaveAttribute("aria-expanded", "false")
 
+    // Both entry points are real user paths and both are asserted, separately and
+    // unconditionally — a fallback would hide a broken one behind the other.
+    // 1) hovering the wrapper opens it (onMouseEnter on .sc-mega)
     await mega.hover()
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
+
+    // 2) the trigger toggles it closed on click, then open again
+    await trigger.click()
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await trigger.click()
     await expect(trigger).toHaveAttribute("aria-expanded", "true")
 
     const panel = page.locator(".sc-mega__panel").first()
@@ -118,6 +159,8 @@ test.describe("classic storefront — public shop", () => {
       expect(href, "a mega-menu link had no href").toBeTruthy()
       expect(href).not.toBe("#")
     }
+
+    expectNoBrowserProblems(problems)
   })
 
   test("shop archive lists products with real prices", async ({ page }) => {
@@ -219,6 +262,7 @@ test.describe("classic storefront — mobile", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
   test("mobile header opens the drawer and the search panel works", async ({ page }) => {
+    const problems = watchBrowser(page)
     await reachable(page)
 
     // The burger is the only way into navigation on a phone. Wait for hydration
@@ -243,13 +287,15 @@ test.describe("classic storefront — mobile", () => {
 
     await expect(drawer).toBeVisible({ timeout: 15_000 })
 
-    // The mobile search lives inside the drawer and must accept typing.
+    // The mobile search lives inside the drawer and must accept typing — this is a
+    // real input assertion, not a presence check.
     const search = drawer.locator('input[type="search"], input[type="text"]').first()
-    if (await search.count()) {
-      await search.tap()
-      await search.fill("عسل")
-      expect(await search.inputValue()).toBe("عسل")
-    }
+    await expect(search, "the drawer rendered no search input").toBeVisible({ timeout: 10_000 })
+    await search.tap()
+    await search.fill("عسل")
+    await expect(search).toHaveValue("عسل")
+
+    expectNoBrowserProblems(problems)
   })
 
   test("mobile viewport does not overflow horizontally", async ({ page }) => {

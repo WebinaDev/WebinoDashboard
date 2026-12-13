@@ -869,6 +869,45 @@ jobs:
         working-directory: frontend
         run: npm ci --no-audit --no-fund
 
+      # Run the specs against a production build, not the dev server.
+      #
+      # Under `next dev` every route compiles on first request, so a cold page
+      # took 26s, chunks were served late, and React hydration lost the race —
+      # which is why every render assertion passed while every interaction
+      # (hover, tap) silently did nothing. A production build removes the compile
+      # step from the request path entirely, so the page and its JS arrive
+      # together and hydration is deterministic.
+      - name: Build the storefront for the browser run
+        id: nextbuild
+        working-directory: frontend
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_PROXY_TARGET: http://127.0.0.1:${{ env.API_PORT }}
+          INTERNAL_API_URL: http://127.0.0.1:${{ env.API_PORT }}
+          NEXT_PUBLIC_API_URL: ""
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          set +e
+          npm run build > "$RUNNER_TEMP/next-build.log" 2>&1
+          BUILD_EXIT=$?
+          set -e
+          tail -40 "$RUNNER_TEMP/next-build.log"
+          echo "exit=$BUILD_EXIT" >> "$GITHUB_OUTPUT"
+          if [ "$BUILD_EXIT" != "0" ]; then
+            {
+              echo "<!-- next-build-failed -->"
+              echo "### \`next build\` failed (exit $BUILD_EXIT) — specs will run against the dev server instead"
+              echo
+              echo '```'
+              sed -e 's/[[:cntrl:]]//g' "$RUNNER_TEMP/next-build.log" | tail -80
+              echo '```'
+            } > "$RUNNER_TEMP/build-comment.md"
+            gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+              -F body=@"$RUNNER_TEMP/build-comment.md" >/dev/null 2>&1 || true
+          fi
+        # A build failure must not silently pass; it falls back to the dev server so
+        # the specs still run, and the failure is published on the commit.
+
       - name: Start the storefront
         working-directory: frontend
         env:
@@ -884,7 +923,27 @@ jobs:
           NEXT_PUBLIC_API_URL: ""
         run: |
           echo "server-side API base: $INTERNAL_API_URL"
-          nohup npx next dev -p 3080 -H 0.0.0.0 > "$RUNNER_TEMP/next.log" 2>&1 &
+          # next.config sets output: "standalone", so `next start` is not supported.
+          # The standalone server is the real production entry point — the same one a
+          # container deployment runs — so exercising it here is also closer to what
+          # ships. The static assets and public/ are copied beside it, as the Next
+          # docs prescribe, because standalone does not include them.
+          if [ "${{ steps.nextbuild.outputs.exit }}" = "0" ] && [ -f .next/standalone/server.js ]; then
+            echo "serving the production build (standalone server.js)"
+            cp -r .next/static .next/standalone/.next/static
+            if [ -d public ]; then cp -r public .next/standalone/public; fi
+            # The standalone server reads PORT and HOSTNAME from the environment and
+            # binds to localhost by default; both must be set explicitly or the
+            # container-reachable 0.0.0.0:3080 never opens.
+            ( cd .next/standalone \
+              && PORT=3080 HOSTNAME=0.0.0.0 \
+                 API_PROXY_TARGET="$API_PROXY_TARGET" \
+                 INTERNAL_API_URL="$INTERNAL_API_URL" \
+                 nohup node server.js > "$RUNNER_TEMP/next.log" 2>&1 & )
+          else
+            echo "::warning::next build did not succeed — falling back to the dev server"
+            nohup npx next dev -p 3080 -H 0.0.0.0 > "$RUNNER_TEMP/next.log" 2>&1 &
+          fi
           for i in $(seq 1 60); do
             if curl -fsS -o /dev/null http://127.0.0.1:3080/; then echo "storefront up"; ok=1; break; fi
             sleep 5
@@ -1066,6 +1125,26 @@ jobs:
             echo "the spec step produced no log at all" > "$F"
           fi
           python3 "$GITHUB_WORKSPACE/scripts/ci/publish-e2e.py" "$F" --exit 1 >/dev/null 2>&1
+
+          # The Next server log is the only place a hydration failure or a client
+          # exception shows up. Without it a suite whose every render assertion
+          # passes and whose every interaction assertion fails is undiagnosable from
+          # the Playwright output alone.
+          {
+            echo "<!-- next-log -->"
+            echo "### Next.js server log (hydration / client errors)"
+            echo
+            echo '```'
+            sed -e 's/[[:cntrl:]]//g' "$RUNNER_TEMP/next.log" 2>/dev/null | tail -120 || echo "(no next.log)"
+            echo '```'
+            echo
+            echo "### browser console (first errors)"
+            echo
+            echo '```'
+            sed -e 's/[[:cntrl:]]//g' "$F" 2>/dev/null | grep -iE "console (error|warning)|hydrat|Uncaught|Minified React" | head -40 || true
+            echo '```'
+          } > "$RUNNER_TEMP/next-comment.md"
+          gh api -X POST "repos/$REPO/commits/$SHA/comments" -F body=@"$RUNNER_TEMP/next-comment.md" >/dev/null 2>&1 || true
           exit 0
 
       - name: Tear down
