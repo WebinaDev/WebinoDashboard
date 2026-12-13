@@ -47,7 +47,16 @@ jobs:
           # Root-owned leftovers from docker runs are not removable as the runner user.
           sudo chown -R "$(id -u):$(id -g)" .git 2>/dev/null
           echo "cleanup done"
-          git status --short 2>&1 | head -3
+          {
+            echo "=== pwd ==="; pwd
+            echo "=== .git state ==="; ls -la .git 2>&1 | head -12
+            echo "=== git status ==="; git status --short 2>&1 | head -10
+            echo "=== remote ==="; git remote -v 2>&1
+            echo "=== worktrees ==="; git worktree list 2>&1
+            echo "=== df ==="; df -h . 2>&1 | tail -2
+            echo "=== inodes ==="; df -i . 2>&1 | tail -2
+          } > "$RUNNER_TEMP/ws.txt" 2>&1
+          cat "$RUNNER_TEMP/ws.txt"
 
 
       - uses: actions/checkout@v4
@@ -74,6 +83,21 @@ jobs:
           EOF
           # Never commit it: backend/.gitignore covers .env.
           git check-ignore -q backend/.env || { echo "::error::backend/.env is not gitignored"; exit 1; }
+
+      - name: Publish workspace state
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          python3 - "$RUNNER_TEMP/ws.txt" "$RUNNER_TEMP/ws.json" <<'PYJSON'
+          import json, sys
+          t = open(sys.argv[1], encoding="utf-8", errors="replace").read() if __import__("os").path.exists(sys.argv[1]) else "(no ws.txt)"
+          open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"body": "<!-- ws -->\n```\n" + t[-20000:] + "\n```"}))
+          PYJSON
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/comments" --data @"$RUNNER_TEMP/ws.json" -o /dev/null -w "ws_comment=%{http_code}\n"
 
       - name: Resolve php image
         run: |
