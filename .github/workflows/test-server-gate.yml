@@ -369,8 +369,16 @@ jobs:
           echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
 
       - name: Materialise the base tree
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
-          set -eux
+          set +e
+          LOG="$RUNNER_TEMP/base.log"
+          # Tee the whole body to a log so a failure can be published as a commit
+          # comment: job logs are not retrievable from this runner through the API.
+          {
           BASE=5f9176a4f02e19e20af164ed58e8017ac93615ab
           rm -rf "$RUNNER_TEMP/base"; mkdir -p "$RUNNER_TEMP/base"
           git cat-file -e "$BASE^{commit}" 2>/dev/null \
@@ -395,6 +403,30 @@ jobs:
             || { echo "::error::could not apply the pre-existing-fatal fix to the base tree"; exit 1; }
           echo "base tree patched for the pre-existing post() fatal"
           echo "BASE_TREE=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+          echo "BASE_TREE_OK=1" >> "$GITHUB_ENV"
+          } 2>&1 | tee "$LOG"
+          RC=${PIPESTATUS[0]}
+          echo "base tree EXIT=$RC"
+          cat "$LOG" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
+          exit $RC
+
+      - name: Publish why the base tree failed
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          if [ "$BASE_TREE_OK" = "1" ]; then echo "base tree ok"; exit 0; fi
+          jq -Rs '{body: ("<!-- base-tree -->\n```\n" + . + "\n```")}' \
+            "$RUNNER_TEMP/base.log" > "$RUNNER_TEMP/base.json" 2>/dev/null \
+            || echo '{"body":"<!-- base-tree --> no log"}' > "$RUNNER_TEMP/base.json"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+            --data @"$RUNNER_TEMP/base.json" -o /dev/null -w "base comment=%{http_code}\n"
+          exit 0
 
       - name: Composer install and prepare both trees
         run: |
@@ -737,67 +769,52 @@ jobs:
       - name: Run browser specs
         working-directory: frontend
         env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3080
-        run: |
-          set +e
-          # Playwright's CDN is geo-blocked from this runner (403 "not available in
-          # your location"), so Chromium cannot be downloaded here. The image below is
-          # already on the runner and ships the matching browser.
-          # The client library and the image must be the SAME version, or the image's
-          # browser directory (e.g. chromium-1234) does not match what the client looks
-          # for and every test dies with "Executable doesn't exist".
-          PW_IMAGE=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i playwright | head -1)
-          test -n "$PW_IMAGE" || { echo "::error::no playwright image on runner"; exit 1; }
-          IMAGE_VERSION=$(echo "$PW_IMAGE" | sed -n 's/.*:v\([0-9.]*\)-.*/\1/p')
-          echo "image $PW_IMAGE (playwright $IMAGE_VERSION)"
-          # Report what the checked-in lock resolves to, so a mismatch is visible in
-          # the run instead of surfacing as "Executable doesn't exist" mid-suite.
-          echo "lock resolves: $(node -e 'const l=require("./package-lock.json");console.log(Object.entries(l.packages).filter(([k])=>k.endsWith("playwright/test")).map(([,v])=>v.version).join(","))' 2>/dev/null || echo unknown)")
-          docker run --rm --network host -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
-            -v "$PWD:/src" -w /src "$PW_IMAGE" \
-            npm i -D "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund
-          docker run --rm --network host \
-            -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
-            -v "$PWD:/src" -w /src "$PW_IMAGE" \
-            npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts \
-            > "$RUNNER_TEMP/e2e.log" 2>&1
-          PW_EXIT=$?
-          echo "playwright EXIT=$PW_EXIT"
-          cat "$RUNNER_TEMP/e2e.log"
-          # Without this the job reported success while every spec failed: the failure
-          # branch below only publishes, it does not decide the job's result.
-          if [ "$PW_EXIT" -ne 0 ]; then
-            echo "::error::browser specs failed (exit $PW_EXIT) — see the summary above"
-            exit 1
-          fi
-
-      - name: Publish browser results as a commit comment
-        if: always()
-        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3080
         run: |
           set +e
-          F="$RUNNER_TEMP/e2e.log"
-          [ -f "$F" ] || { echo "no e2e output"; exit 0; }
-          python3 - "$F" "$RUNNER_TEMP/e2e-body.json" <<'PYJSON'
-          import json, re, sys
-          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-          m = re.search(r"(\d+)\s+passed", text)
-          fl = re.search(r"(\d+)\s+failed", text)
-          sk = re.search(r"(\d+)\s+skipped", text)
-          err = len(re.findall(r"^\s+[0-9]+\)\s", text, re.M))
-          head = "**Browser (desktop + mobile):** " \
-                 + (m.group(1) if m else "0") + " passed, " \
-                 + (fl.group(1) if fl else str(err)) + " failed, " \
-                 + (sk.group(1) if sk else "0") + " skipped"
-          body = "<!-- e2e-run -->\n" + head + "\n\n```\n" + text[-40000:] + "\n```"
-          open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"body": body[:60000]}))
-          PYJSON
-          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
-            --data @"$RUNNER_TEMP/e2e-body.json" -o /dev/null -w "e2e_comment=%{http_code}\n"
+          LOG="$RUNNER_TEMP/e2e.log"
+          # Everything from here on is captured, including the image lookup: an early
+          # failure used to leave no log at all, and the publish step then reported
+          # nothing while the job simply said "failed".
+          {
+          echo "=== start $(date -u +%FT%TZ) ==="
+          # Playwright's CDN is geo-blocked from this runner (403 "not available in
+          # your location"), so Chromium cannot be downloaded here. The image below is
+          # already on the runner and ships the matching browser.
+          echo "=== playwright images ==="
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -i playwright
+          PW_IMAGE=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i playwright | head -1)
+          if [ -z "$PW_IMAGE" ]; then echo "::error::no playwright image on runner"; false; fi
+          # The client library and the image must be the SAME version, or the image's
+          # browser directory (e.g. chromium-1234) does not match what the client looks
+          # for and every test dies with "Executable doesn't exist".
+          IMAGE_VERSION=$(echo "$PW_IMAGE" | sed -n 's/.*:v\([0-9.]*\)-.*/\1/p')
+          echo "image $PW_IMAGE (playwright $IMAGE_VERSION)"
+          echo "lock resolves: $(node -e 'const l=require("./package-lock.json");console.log(Object.entries(l.packages).filter(([k])=>k.endsWith("playwright/test")).map(([,v])=>v.version).join(","))' 2>/dev/null || echo unknown)"
+          echo "=== aligning the client to the image ==="
+          docker run --rm --network host -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+            -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            npm i -D "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund
+          LINK_EXIT=$?
+          echo "=== npm i EXIT=$LINK_EXIT ==="
+          echo "=== specs ==="
+          docker run --rm --network host \
+            -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+            -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts
+          echo "=== playwright EXIT=$? ==="
+          } 2>&1 | tee "$LOG"
+          PW_EXIT=${PIPESTATUS[0]}
+          echo "browser specs EXIT=$PW_EXIT"
+
+          # Publish here rather than in a later step: a failed step must still report.
+          # The script decides the verdict too — a non-zero exit, or a log with zero
+          # passing specs, is a failure. (This gate once went green with 0/11 passing.)
+          python3 "$GITHUB_WORKSPACE/scripts/ci/publish-e2e.py" "$LOG" --exit "$PW_EXIT"
+          exit $?
 
       - name: Tear down
         if: always()
