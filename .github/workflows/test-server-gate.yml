@@ -381,8 +381,17 @@ jobs:
           {
           BASE=5f9176a4f02e19e20af164ed58e8017ac93615ab
           rm -rf "$RUNNER_TEMP/base"; mkdir -p "$RUNNER_TEMP/base"
+          # The checkout is shallow (depth=1), so neither the base commit nor the
+          # post() fix commit is in history. `--unshallow` brings the branch's full
+          # history, which contains both — fetching "$BASE" alone does not, and the
+          # `git show` below then fails with "bad object".
           git cat-file -e "$BASE^{commit}" 2>/dev/null \
-            || git fetch --no-tags origin "$BASE" || git fetch --no-tags --unshallow origin
+            || { echo "base commit absent — unshallowing"; git fetch --no-tags --unshallow origin; }
+          git cat-file -e 2abce8fa8edbd3e074f61a4c1b8adfe6489d0ef7^{commit} 2>/dev/null \
+            || { echo "post() fix commit absent — fetching it"; \
+                 git fetch --no-tags origin 2abce8fa8edbd3e074f61a4c1b8adfe6489d0ef7; }
+          git cat-file -e "$BASE^{commit}" \
+            || { echo "::error::base commit $BASE still missing"; false; }
           # `git archive` gives a pristine tree with no shared index/HEAD state.
           git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
           test -f "$RUNNER_TEMP/base/backend/composer.lock"
