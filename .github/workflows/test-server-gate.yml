@@ -921,6 +921,12 @@ jobs:
             npm i -D "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund
           LINK_EXIT=$?
           echo "=== npm i EXIT=$LINK_EXIT ==="
+          if [ "$LINK_EXIT" -ne 0 ]; then
+            # npm cannot reach the registry from this runner sometimes. That must not
+            # abort the run before the specs and before the publisher: try the suite
+            # with whatever client version the image or lock already provides.
+            echo "client alignment failed — continuing with the installed client"
+          fi
           echo "=== is the storefront still listening on the host? ==="
           ss -ltnp 2>/dev/null | grep -E ":(3080|$API_PORT)\b" || netstat -ltn 2>/dev/null | grep -E ":(3080|$API_PORT)\b" || echo "no listener seen"
           curl -s -o /dev/null -w "host curl /cart -> %{http_code} in %{time_total}s\n" http://127.0.0.1:3080/cart
@@ -964,6 +970,23 @@ jobs:
           # passing specs, is a failure. (This gate once went green with 0/11 passing.)
           python3 "$GITHUB_WORKSPACE/scripts/ci/publish-e2e.py" "$LOG" --exit "$PW_EXIT"
           exit $?
+
+      - name: Publish browser results even if the spec step died
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          # A previous run failed this step without publishing anything at all, which
+          # left the commit with no browser comment and no way to tell why.
+          F="$RUNNER_TEMP/e2e.log"
+          if [ ! -f "$F" ]; then
+            echo "the spec step produced no log at all" > "$F"
+          fi
+          python3 "$GITHUB_WORKSPACE/scripts/ci/publish-e2e.py" "$F" --exit 1 >/dev/null 2>&1
+          exit 0
 
       - name: Tear down
         if: always()
