@@ -889,6 +889,12 @@ jobs:
             npm i -D "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund
           LINK_EXIT=$?
           echo "=== npm i EXIT=$LINK_EXIT ==="
+          echo "=== is the storefront still listening on the host? ==="
+          ss -ltnp 2>/dev/null | grep -E ":(3080|$API_PORT)\b" || netstat -ltn 2>/dev/null | grep -E ":(3080|$API_PORT)\b" || echo "no listener seen"
+          curl -s -o /dev/null -w "host curl /cart -> %{http_code} in %{time_total}s\n" http://127.0.0.1:3080/cart
+          echo "=== ipv6 vs ipv4 ==="
+          curl -s -o /dev/null -w "localhost -> %{http_code}\n" http://localhost:3080/cart
+          curl -s -o /dev/null -w "[::1] -> %{http_code}\n" "http://[::1]:3080/cart"
           echo "=== connectivity from inside the browser container ==="
           docker run --rm --network host -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
             -v "$PWD:/src" -w /src "$PW_IMAGE" \
