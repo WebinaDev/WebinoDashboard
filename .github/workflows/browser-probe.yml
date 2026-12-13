@@ -1,0 +1,18 @@
+name: browser-probe
+on: workflow_dispatch:
+jobs:
+  probe:
+    runs-on: [self-hosted, webinodashboard-test-server]
+    steps:
+      - name: What browsers already exist on this runner?
+        run: |
+          echo "=== playwright cache ==="
+          ls -d /root/.cache/ms-playwright/* 2>/dev/null | head -20
+          ls -d "$HOME/.cache/ms-playwright"/* 2>/dev/null | head -20
+          echo "=== env ==="
+          env | grep -i playwright || echo "(no PLAYWRIGHT env)"
+          echo "=== system chrome/chromium ==="
+          which google-chrome chromium chromium-browser 2>/dev/null || echo "(none on PATH)"
+          ls /opt 2>/dev/null | head
+          echo "=== docker playwright image ==="
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -i playwright || echo "(no playwright image)"
