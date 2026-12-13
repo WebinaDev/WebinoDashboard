@@ -88,6 +88,20 @@ class E2eDatabaseGuardTest extends TestCase
         $this->assertStringContainsString('not marked as e2e', implode("\n", $problems));
     }
 
+    /**
+     * A directory named e2e must not bless the database inside it. The path check
+     * looks at the filename only.
+     */
+    public function test_refuses_when_only_a_parent_directory_is_marked(): void
+    {
+        $problems = $this->problems([
+            'connections' => ['sqlite' => ['database' => '/var/www/e2e-app/database/database.sqlite']],
+        ]);
+
+        $this->assertNotEmpty($problems, 'a marked parent directory must not make a database disposable');
+        $this->assertStringContainsString('not marked as e2e', implode("\n", $problems));
+    }
+
     public function test_refuses_an_empty_database_path(): void
     {
         $problems = $this->problems([

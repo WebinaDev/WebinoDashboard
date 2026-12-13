@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Tenant;
-use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -17,52 +17,85 @@ use Tests\TestCase;
  */
 class E2eSeedStorefrontGuardTest extends TestCase
 {
-    public function test_refuses_a_database_that_already_holds_tenants(): void
+    // These tests seed the guard's inputs and assert that nothing was written, so each
+    // one needs a database it owns rather than whatever a previous test left behind.
+    use RefreshDatabase;
+
+    /**
+     * A single seeded tenant is what `db:seed` creates in the e2e database, so the
+     * guard must NOT refuse on that alone — otherwise it blocks the fixture it
+     * exists to build. Business data is the discriminator.
+     */
+    public function test_a_lone_seeded_tenant_does_not_block_the_fixture(): void
     {
-        // Tenant #1 with real-looking data, exactly like a live installation.
         Tenant::query()->create([
-            'name' => 'Live shop',
-            'slug' => 'live-shop',
-            'domain' => 'example.com',
-            'license_key' => 'real',
-            'setup_completed' => true,
-            'store_display_name' => 'Live shop',
-            'default_currency' => 'IRR',
+            'name' => 'Demo tenant',
+            'slug' => 'demo',
+            'domain' => 'localhost',
+            'license_key' => 'dev-license',
+            'setup_completed' => false,
+            'store_display_name' => null,
+            'default_currency' => 'IRT',
         ]);
 
-        $before = [
-            'tenants' => Tenant::query()->count(),
-            'name' => Tenant::query()->orderBy('id')->value('name'),
-        ];
+        $this->assertSame(1, Tenant::query()->count());
+
+        // The guard is what is under test here: it must not refuse because of a single
+        // seeded tenant. Provisioning after the guard is a separate concern, so the
+        // guard is asked directly rather than driving the whole command.
+        $problems = \App\Support\E2e\E2eDatabaseGuard::fromConfig()->problems();
+
+        $this->assertSame(
+            [],
+            array_values(array_filter(
+                $problems,
+                fn (string $p) => str_contains($p, 'tenant'),
+            )),
+            'one seeded tenant must not be treated as real data',
+        );
+    }
+
+    public function test_refuses_a_database_with_more_than_one_tenant(): void
+    {
+        foreach (['demo', 'live-shop'] as $slug) {
+            Tenant::query()->create([
+                'name' => $slug,
+                'slug' => $slug,
+                'domain' => $slug.'.test',
+                'license_key' => 'k',
+                'setup_completed' => true,
+                'store_display_name' => $slug,
+                'default_currency' => 'IRR',
+            ]);
+        }
+
+        $before = Tenant::query()->count();
 
         $this->artisan('webino:e2e-seed-storefront')
             ->expectsOutputToContain('Refusing to seed a storefront')
             ->assertExitCode(1);
 
-        // Nothing was written or renamed.
-        $this->assertSame($before['tenants'], Tenant::query()->count());
-        $this->assertSame($before['name'], Tenant::query()->orderBy('id')->value('name'));
+        $this->assertSame($before, Tenant::query()->count(), 'a refusal must write nothing');
     }
 
-    public function test_refuses_when_users_exist_even_without_tenants(): void
+    public function test_refuses_a_database_that_has_taken_orders(): void
     {
-        // Only the columns the base users migration defines: role/tenant_id arrive
-        // from later migrations, and this test is about occupancy, not schema.
-        DB::table('users')->insert([
-            'name' => 'Owner',
-            'email' => 'owner@example.com',
-            'password' => bcrypt('secret'),
+        // The strongest real-world signal: a shop that has orders is in use.
+        if (! DB::getSchemaBuilder()->hasTable('orders')) {
+            $this->markTestSkipped('orders table is not part of this schema');
+        }
+
+        DB::table('orders')->insert([
+            'tenant_id' => 1,
+            'status' => 'paid',
+            'total_minor' => 1000,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        $this->assertSame(1, User::query()->count());
-
         $this->artisan('webino:e2e-seed-storefront')
             ->expectsOutputToContain('Refusing to seed a storefront')
             ->assertExitCode(1);
-
-        $this->assertSame(1, User::query()->count());
     }
 
     public function test_refuses_when_app_env_is_production(): void

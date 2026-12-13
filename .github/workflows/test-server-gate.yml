@@ -184,7 +184,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" sh -lc \
             'php artisan test --no-ansi --display-warnings \
-               --filter="ThemeCatalogTest|SiteTypeDemoSeederTest|SiteTypeProfilesBlogTest|SiteTypeThemeStabilityTest|EcommerceSiteTypeActivationTest"' \
+               --filter="ThemeCatalogTest|SiteTypeDemoSeederTest|SiteTypeProfilesBlogTest|SiteTypeThemeStabilityTest|EcommerceSiteTypeActivationTest|E2eDatabaseGuardTest|E2eSeedStorefrontGuardTest|ModuleRegistryCacheTest|ModuleRegistryBootIfChangedTest"' \
             > "$RUNNER_TEMP/focus.log" 2>&1
           FOCUS_EXIT=$?
           echo "focus EXIT=$FOCUS_EXIT"
@@ -228,7 +228,7 @@ jobs:
           set +e
           LOG="$RUNNER_TEMP/be.log"
           [ -f "$LOG" ] || { echo "no log"; exit 0; }
-          grep -oE 'FAILED  Tests\\[A-Za-z]+\\[A-Za-z]+' "$LOG" | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/failed.txt"
+          grep -oE 'FAILED  Tests\\[A-Za-z0-9_]+\\[A-Za-z0-9_]+' "$LOG" | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/failed.txt"
           grep -E '^  Tests:' "$LOG" > "$RUNNER_TEMP/summary.txt" 2>/dev/null
           python3 - "$RUNNER_TEMP/failed.txt" "$RUNNER_TEMP/summary.txt" "$RUNNER_TEMP/body.json" <<'PYJSON'
           import json, sys
@@ -533,7 +533,7 @@ jobs:
             sh -lc 'php artisan test --no-ansi' > "$RUNNER_TEMP/base.log" 2>&1
           echo "base EXIT=$?"
           tail -25 "$RUNNER_TEMP/base.log"
-          grep -oE 'FAILED  Tests\\[A-Za-z]+\\[A-Za-z]+' "$RUNNER_TEMP/base.log" \
+          grep -oE 'FAILED  Tests\\[A-Za-z0-9_]+\\[A-Za-z0-9_]+' "$RUNNER_TEMP/base.log" \
             | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/base-failed.txt" || true
           echo "base failing classes: $(wc -l < "$RUNNER_TEMP/base-failed.txt")"
           echo "base executed tests: $(grep -cE '^\s+(✓|⨯|!)' "$RUNNER_TEMP/base.log" || true)"
@@ -569,7 +569,7 @@ jobs:
             sh -lc 'php artisan test --no-ansi' > "$RUNNER_TEMP/branch.log" 2>&1
           echo "branch EXIT=$?"
           tail -15 "$RUNNER_TEMP/branch.log"
-          grep -oE 'FAILED  Tests\\[A-Za-z]+\\[A-Za-z]+' "$RUNNER_TEMP/branch.log" \
+          grep -oE 'FAILED  Tests\\[A-Za-z0-9_]+\\[A-Za-z0-9_]+' "$RUNNER_TEMP/branch.log" \
             | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/branch-failed.txt" || true
           echo "branch failing classes: $(wc -l < "$RUNNER_TEMP/branch-failed.txt")"
           grep -qE '^\s+Tests:' "$RUNNER_TEMP/branch.log" \

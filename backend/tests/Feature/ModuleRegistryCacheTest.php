@@ -30,21 +30,29 @@ class ModuleRegistryCacheTest extends TestCase
         $this->assertStringStartsWith(ModuleRegistry::FINGERPRINT_KEY.':', $key);
         $this->assertNotSame(ModuleRegistry::FINGERPRINT_KEY, $key);
 
-        // Same database, same key; a different database, a different key. This is the
-        // property that stops two databases sharing a cache from confusing each other.
+        // Same database, same key.
         $this->assertSame($key, app(ModuleRegistry::class)->fingerprintKey());
 
-        config(['database.connections.other' => [
-            'driver' => 'sqlite',
-            'database' => '/tmp/a-different-database.sqlite',
-        ]]);
-        config(['database.default' => 'other']);
+        // A different database must produce a different key. The config is restored
+        // afterwards so this test cannot leak state into the rest of the suite.
+        $original = config('database.default');
+        try {
+            config(['database.connections.other' => [
+                'driver' => 'sqlite',
+                'database' => '/tmp/a-different-database.sqlite',
+            ]]);
+            config(['database.default' => 'other']);
 
-        $this->assertNotSame(
-            $key,
-            app(ModuleRegistry::class)->fingerprintKey(),
-            'two different databases must not share a fingerprint key',
-        );
+            $this->assertNotSame(
+                $key,
+                app(ModuleRegistry::class)->fingerprintKey(),
+                'two different databases must not share a fingerprint key',
+            );
+        } finally {
+            config(['database.default' => $original]);
+        }
+
+        $this->assertSame($key, app(ModuleRegistry::class)->fingerprintKey());
     }
 
     public function test_flush_drops_the_fingerprint_and_derived_payloads(): void
@@ -85,18 +93,19 @@ class ModuleRegistryCacheTest extends TestCase
         );
     }
 
-    public function test_boot_if_changed_survives_a_cache_store_without_locks(): void
+    public function test_boot_if_changed_stamps_the_fingerprint_after_syncing(): void
     {
-        // `Cache::lock` throws on a store that is not a LockProvider. bootIfChanged
-        // must fall back to booting rather than failing the request. The array store
-        // does support locks, so this asserts the benign path is unchanged.
+        // The array store does support locks, so this covers the ordinary path:
+        // boot runs once and the new fingerprint is stored under the scoped key.
         $registry = app(ModuleRegistry::class);
-        Cache::forget($registry->fingerprintKey());
+        $key = $registry->fingerprintKey();
+        Cache::forget($key);
 
         $registry->bootIfChanged();
 
-        $this->assertNotNull(
-            Cache::get($registry->fingerprintKey()),
+        $this->assertSame(
+            $registry->catalogFingerprint(),
+            Cache::get($key),
             'bootIfChanged should stamp the fingerprint after syncing',
         );
     }

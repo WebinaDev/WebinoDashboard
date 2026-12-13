@@ -137,6 +137,9 @@ final class E2eDatabaseGuard
             return true;
         }
 
+        // Only the *filename* counts. Checking the whole path would accept
+        // `/var/www/e2e-app/database/database.sqlite`, where a directory happens to be
+        // named e2e while the database inside it is a real installation's.
         $name = strtolower(basename($path));
 
         foreach (self::E2E_MARKERS as $marker) {
@@ -155,7 +158,21 @@ final class E2eDatabaseGuard
      */
     private function occupiedReason(): ?string
     {
-        foreach (['tenants' => 'tenants', 'users' => 'users', 'orders' => 'orders'] as $table => $label) {
+        // Commerce data is the discriminator. `db:seed` legitimately creates one
+        // tenant and one admin user in the e2e database, so counting those refuses
+        // the very fixture this command exists to build. But a database that has
+        // *taken orders* is somebody's shop, whatever APP_ENV or the path says:
+        // nothing in the gate's seeding produces orders, products beyond fixtures,
+        // or more than the single seeded tenant.
+        $signals = [
+            'orders' => 'orders have been placed',
+            'order_items' => 'order lines exist',
+            'customers' => 'customer records exist',
+            'payments' => 'payment records exist',
+            'stock_movements' => 'stock movements exist',
+        ];
+
+        foreach ($signals as $table => $why) {
             try {
                 if (! DB::getSchemaBuilder()->hasTable($table)) {
                     continue;
@@ -163,13 +180,26 @@ final class E2eDatabaseGuard
 
                 $count = (int) DB::table($table)->count();
                 if ($count > 0) {
-                    return "table `{$label}` already holds {$count} row(s) — this database has real data";
+                    return "table `{$table}` holds {$count} row(s) — {$why}, so this database has real data";
                 }
             } catch (\Throwable) {
                 // If the table cannot even be inspected, that is not a licence to
                 // proceed; report it as a data check failure.
-                return "table `{$label}` could not be inspected — refusing to guess";
+                return "table `{$table}` could not be inspected — refusing to guess";
             }
+        }
+
+        // More than the single tenant that `db:seed` creates means this database has
+        // been used for more than the gate's fixture.
+        try {
+            if (DB::getSchemaBuilder()->hasTable('tenants')) {
+                $tenants = (int) DB::table('tenants')->count();
+                if ($tenants > 1) {
+                    return "{$tenants} tenants exist — a disposable fixture has at most one";
+                }
+            }
+        } catch (\Throwable) {
+            return 'the tenants table could not be inspected — refusing to guess';
         }
 
         return null;
