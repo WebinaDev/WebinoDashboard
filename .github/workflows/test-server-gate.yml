@@ -82,7 +82,16 @@ jobs:
             echo "=== key files ==="; ls frontend/package.json backend/composer.json 2>&1
           } > "$RUNNER_TEMP/ws.txt" 2>&1
           cat "$RUNNER_TEMP/ws.txt"
-          python3 scripts/ci/publish-comment.py workspace "$RUNNER_TEMP/ws.txt" 20000
+          # This step must survive the very failure it explains, so it depends on
+          # nothing from the repository: jq builds the JSON body, curl posts it.
+          jq -Rs '{body: ("<!-- workspace -->\n```\n" + . + "\n```")}' \
+            "$RUNNER_TEMP/ws.txt" > "$RUNNER_TEMP/ws.json" 2>/dev/null \
+            && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+                 -H "Accept: application/vnd.github+json" \
+                 "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                 --data @"$RUNNER_TEMP/ws.json" -o /dev/null -w "state comment=%{http_code}\n" \
+            || echo "could not publish state"
+          exit 0
 
 
       - name: Stage an isolated backend/.env
