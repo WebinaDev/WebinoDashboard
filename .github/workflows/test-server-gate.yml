@@ -708,6 +708,9 @@ jobs:
           echo "E2E_DB=$DB_FILE" >> "$GITHUB_ENV"
           echo "E2E_APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
           : > "$RUNNER_TEMP/e2e.env"
+          # One secret for the API container and the storefront, generated once.
+          INTERNAL_SECRET="$(openssl rand -hex 24)"
+          echo "INTERNAL_SECRET=$INTERNAL_SECRET" >> "$GITHUB_ENV"
           {
             echo "APP_NAME=webino-e2e"
             echo "APP_ENV=local"
@@ -726,6 +729,11 @@ jobs:
             echo "SESSION_DRIVER=file"
             echo "QUEUE_CONNECTION=sync"
             echo "LOG_CHANNEL=stderr"
+            # Server-to-server proof for our own SSR frontend. Every server-side
+            # fetch from Next.js leaves from one IP, so without this the guest
+            # per-IP limiter answered 429 and the storefront rendered without its
+            # header, tenant or catalog — which read as "no <header> in the DOM".
+            echo "WEBINO_INTERNAL_API_SECRET=$INTERNAL_SECRET"
             # The seeder creates this admin in the throwaway database, so the browser
             # job can drive the real builder. Without these the builder spec skipped
             # instead of testing — a skip standing in for a missing fixture.
@@ -886,6 +894,7 @@ jobs:
           INTERNAL_API_URL: http://127.0.0.1:${{ env.API_PORT }}
           NEXT_PUBLIC_API_URL: ""
           NEXT_TELEMETRY_DISABLED: "1"
+          WEBINO_INTERNAL_API_SECRET: ${{ env.INTERNAL_SECRET }}
         run: |
           set +e
           npm run build > "$RUNNER_TEMP/next-build.log" 2>&1
@@ -921,8 +930,15 @@ jobs:
           API_PROXY_TARGET: http://127.0.0.1:${{ env.API_PORT }}
           INTERNAL_API_URL: http://127.0.0.1:${{ env.API_PORT }}
           NEXT_PUBLIC_API_URL: ""
+          # Must match the API container's WEBINO_INTERNAL_API_SECRET, or every SSR
+          # fetch is treated as an anonymous guest and rate limited.
+          WEBINO_INTERNAL_API_SECRET: ${{ env.INTERNAL_SECRET }}
         run: |
           echo "server-side API base: $INTERNAL_API_URL"
+          if [ "${#WEBINO_INTERNAL_API_SECRET}" -lt 16 ]; then
+            echo "::error::WEBINO_INTERNAL_API_SECRET missing — SSR reads will be rate limited"
+            exit 1
+          fi
           # next.config sets output: "standalone", so `next start` is not supported.
           # The standalone server is the real production entry point — the same one a
           # container deployment runs — so exercising it here is also closer to what
@@ -939,6 +955,7 @@ jobs:
               && PORT=3080 HOSTNAME=0.0.0.0 \
                  API_PROXY_TARGET="$API_PROXY_TARGET" \
                  INTERNAL_API_URL="$INTERNAL_API_URL" \
+                 WEBINO_INTERNAL_API_SECRET="$WEBINO_INTERNAL_API_SECRET" \
                  nohup node server.js > "$RUNNER_TEMP/next.log" 2>&1 & )
           else
             echo "::warning::next build did not succeed — falling back to the dev server"
