@@ -82,11 +82,18 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"publish-e2e: post failed ({exc})", file=sys.stderr)
 
-    # A green summary with a non-zero exit is still a failure; a summary with zero
-    # passing specs is never a pass.
-    if rc != 0 or n_passed == 0:
-        print(f"e2e verdict: FAIL (exit={rc}, passed={n_passed})", file=sys.stderr)
+    # The verdict is decided here, not by the shell pipeline, because the pipeline's
+    # exit status was the thing that lied. Any of these is a failure:
+    #   * a non-zero exit from Playwright;
+    #   * no passing specs at all (the original false green: 0 passed, 11 failed);
+    #   * any failing spec, even if others passed (4 passed / 2 failed went green).
+    if rc != 0 or n_passed == 0 or n_failed > 0:
+        print(
+            f"e2e verdict: FAIL (exit={rc}, passed={n_passed}, failed={n_failed})",
+            file=sys.stderr,
+        )
         return 1
+    print(f"e2e verdict: PASS ({n_passed} passed)", file=sys.stderr)
     return 0
 
 

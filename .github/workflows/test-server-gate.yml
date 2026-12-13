@@ -819,9 +819,14 @@ jobs:
             -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
             -v "$PWD:/src" -w /src "$PW_IMAGE" \
             npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts
-          echo "=== playwright EXIT=$? ==="
+          SPEC_EXIT=$?
+          echo "=== playwright EXIT=$SPEC_EXIT ==="
+          # The exit code has to leave the group through a file. PIPESTATUS[0] would
+          # otherwise be the status of the last command in the group — an echo that
+          # always succeeds — and the gate reported success with 2 specs failing.
+          echo "$SPEC_EXIT" > "$RUNNER_TEMP/e2e.exit"
           } 2>&1 | tee "$LOG"
-          PW_EXIT=${PIPESTATUS[0]}
+          PW_EXIT=$(cat "$RUNNER_TEMP/e2e.exit" 2>/dev/null || echo 1)
           echo "browser specs EXIT=$PW_EXIT"
 
           # Publish here rather than in a later step: a failed step must still report.
