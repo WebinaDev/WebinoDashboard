@@ -827,9 +827,14 @@ jobs:
           set +e
           L="$RUNNER_TEMP/probe.log"
           {
-            echo "=== route status (body length only) ==="
+            echo "=== route status, timed (first hit compiles the route) ==="
             for path in / /shop /cart /checkout /account /product/brazil-santos; do
-              out=$(curl -s -o /tmp/b.html -w "%{http_code} %{size_download}" "http://127.0.0.1:3080$path")
+              out=$(curl -s -m 180 -o /tmp/b.html -w "%{http_code} %{size_download}B %{time_total}s" "http://127.0.0.1:3080$path")
+              echo "$path -> $out"
+            done
+            echo "=== second pass (primed) ==="
+            for path in / /cart; do
+              out=$(curl -s -m 180 -o /tmp/b.html -w "%{http_code} %{size_download}B %{time_total}s" "http://127.0.0.1:3080$path")
               echo "$path -> $out"
             done
             echo "=== activations (module/submodule pairs) ==="
