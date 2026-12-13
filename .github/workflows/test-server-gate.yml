@@ -65,6 +65,27 @@ jobs:
         with:
           clean: true
 
+      - name: Workspace state (always)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          {
+            echo "checkout outcome: ${{ steps.checkout.outcome }}"
+            echo "=== pwd ==="; pwd
+            echo "=== top level ==="; ls -la | head -20
+            echo "=== .git ==="; ls -la .git 2>&1 | head -12
+            echo "=== git status ==="; git status --short 2>&1 | head -10
+            echo "=== HEAD ==="; git log --oneline -1 2>&1
+            echo "=== remote ==="; git remote -v 2>&1
+            echo "=== disk ==="; df -h . | tail -2
+            echo "=== key files ==="; ls frontend/package.json backend/composer.json 2>&1
+          } > "$RUNNER_TEMP/ws.txt" 2>&1
+          cat "$RUNNER_TEMP/ws.txt"
+          python3 scripts/ci/publish-comment.py workspace "$RUNNER_TEMP/ws.txt" 20000
+
       - name: Verify the checkout landed
         if: steps.checkout.outcome != 'success'
         run: |
