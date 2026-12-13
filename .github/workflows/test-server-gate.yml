@@ -829,13 +829,25 @@ jobs:
           {
             echo "=== route status, timed (first hit compiles the route) ==="
             for path in / /shop /cart /checkout /account /product/brazil-santos; do
-              out=$(curl -s -m 180 -o /tmp/b.html -w "%{http_code} %{size_download}B %{time_total}s" "http://127.0.0.1:3080$path")
+              out=$(curl -s -m 150 -o /tmp/b.html -w "%{http_code} %{size_download}B %{time_total}s" "http://127.0.0.1:3080$path")
               echo "$path -> $out"
             done
             echo "=== second pass (primed) ==="
             for path in / /cart; do
-              out=$(curl -s -m 180 -o /tmp/b.html -w "%{http_code} %{size_download}B %{time_total}s" "http://127.0.0.1:3080$path")
+              out=$(curl -s -m 150 -o /tmp/b.html -w "%{http_code} %{size_download}B %{time_total}s" "http://127.0.0.1:3080$path")
               echo "$path -> $out"
+            done
+            echo "=== API timing, direct to the backend (bypasses the storefront) ==="
+            for ep in "kernel/activations" "catalog?limit=3" "tenant" "pages/cart"; do
+              out=$(curl -s -m 120 -o /dev/null -w "%{http_code} %{time_total}s" \
+                "http://127.0.0.1:${API_PORT}/api/v1/public/$ep")
+              echo "  /$ep -> $out"
+            done
+            echo "=== same endpoints, through the storefront rewrite ==="
+            for ep in "kernel/activations" "catalog?limit=3"; do
+              out=$(curl -s -m 120 -o /dev/null -w "%{http_code} %{time_total}s" \
+                "http://127.0.0.1:3080/api/v1/public/$ep")
+              echo "  /$ep -> $out"
             done
             echo "=== activations (module/submodule pairs) ==="
             curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" \
