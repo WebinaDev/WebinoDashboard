@@ -40,6 +40,38 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_ID:-manual}-${GITHUB_JOB:-job}"
 Q="$QROOT/$STAMP"
 mkdir -p "$QROOT" 2>/dev/null
 
+# --- 0. Let any previous run's processes release the tree -------------------
+# The workspace kept reappearing as frontend/, scripts/, sdk/ with no .git: a
+# `next dev` or a docker bind-mount from the previous run was still writing into
+# it while the new job cleaned and checked out. Wait briefly for the directory to
+# stop changing, and stop the storefront/API processes this gate itself starts.
+# Only processes whose working directory is inside THIS workspace are stopped.
+# A blanket pkill would kill another job's servers on a shared runner, which is
+# outside this job's scope; matching on cwd keeps the blast radius to our own tree.
+stop_own() {
+  for pid in $(pgrep -f "$1" 2>/dev/null); do
+    [ "$pid" = "$$" ] && continue
+    cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null)" || continue
+    case "$cwd" in
+      "$WS"|"$WS"/*) kill -TERM "$pid" 2>/dev/null && echo "  stopped pid $pid ($1) from $cwd" ;;
+    esac
+  done
+}
+stop_own "next dev"
+stop_own "next-server"
+stop_own "artisan serve"
+stop_own "standalone/server.js"
+
+if [ -n "$(ls -A 2>/dev/null)" ]; then
+  prev=""
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    cur="$(ls -A 2>/dev/null | sort | md5sum 2>/dev/null)"
+    if [ "$cur" = "$prev" ]; then break; fi
+    prev="$cur"
+    sleep 2
+  done
+fi
+
 # --- 1. Build output: the job's own artifacts, always safe to drop ------------
 # Only these directories. Nothing outside the checkout is touched, and no tracked
 # or uncommitted file is removed — sources are salvaged below, never deleted.
@@ -105,6 +137,15 @@ fi
 # --- 4. Bound the quarantine so the disk does not fill ----------------------
 if [ -d "$QROOT" ]; then
   find "$QROOT" -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} + 2>/dev/null
+fi
+
+# A tree that is not a git repository but still has entries will make the next
+# actions/checkout fail with a generic error, and the workspace-state dump runs
+# after checkout so it shows the wreckage rather than the cause. State it here.
+if [ ! -d .git ] && [ -n "$(ls -A 2>/dev/null)" ]; then
+  echo "::error::workspace is still not a git checkout after repair — the following entries remain and will block checkout:"
+  ls -A
+  echo "their contents were moved to $Q"
 fi
 
 echo "cleanup done — workspace now holds:"
