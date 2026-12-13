@@ -64,6 +64,7 @@ jobs:
           clean: true
 
       - name: Workspace state (always)
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
