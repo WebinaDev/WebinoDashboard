@@ -654,7 +654,13 @@ jobs:
             echo "APP_URL=http://127.0.0.1:3080"
             echo "DB_CONNECTION=sqlite"
             echo "DB_DATABASE=/app/database/e2e.sqlite"
-            echo "CACHE_STORE=array"
+            # NOT array. KernelServiceProvider::boot() calls
+            # ModuleRegistry::bootIfChanged(), which compares a fingerprint of the
+            # module catalog against Cache. With the array store that cache never
+            # outlives a request, so every request re-ran a full module boot —
+            # filesystem discovery plus DB writes — and every public endpoint cost
+            # ~5s. Use a durable store so the fingerprint sticks.
+            echo "CACHE_STORE=file"
             echo "SESSION_DRIVER=file"
             echo "QUEUE_CONNECTION=sync"
             echo "LOG_CHANNEL=stderr"
