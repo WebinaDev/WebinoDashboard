@@ -366,7 +366,24 @@ test.describe("classic storefront — builder settings", () => {
       await page.locator("#password").fill(next)
       await page.locator("#password_confirmation").fill(next)
       await page.locator('form button[type="submit"]').first().click()
-      await page.waitForURL(/\/dashboard(\/|$)/, { timeout: 30_000 })
+
+      // The page navigates to /setup when the tenant's setup is not complete and
+      // to /dashboard when it is — both are correct, and the seeded tenant is the
+      // former. Waiting only for /dashboard is what failed.
+      const settled = await Promise.race([
+        page.waitForURL(/\/dashboard(\/|$)|\/setup(\/|$)/, { timeout: 30_000 }).then(() => "navigated"),
+        page.waitForTimeout(31_000).then(() => "timeout"),
+      ])
+
+      if (settled !== "navigated") {
+        // Report what the page actually says instead of a bare timeout: the form may
+        // have refused the new password, or the session may not have been established
+        // by the API at all.
+        const body = (await page.locator("body").innerText().catch(() => "")).slice(0, 400)
+        throw new Error(
+          `the forced password change did not settle at ${page.url()}. Body said: ${body.replace(/\s+/g, " ")}`,
+        )
+      }
     }
 
     // The theme editor is a real, registered settings panel. (Note: there is no
