@@ -5,7 +5,9 @@ namespace App\Console\Commands;
 use App\Kernel\TenantActivationService;
 use App\Models\Product;
 use App\Models\Tenant;
+use App\Support\E2e\E2eDatabaseGuard;
 use Illuminate\Console\Command;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -43,13 +45,13 @@ class E2eSeedStorefrontCommand extends Command
         // without saying which check refused or how far it got.
         $this->line("env={$this->laravel->environment()} connection={$connection} driver={$driver} database={$database}");
 
-        $safe = $this->laravel->environment('testing')
-            || $driver === 'sqlite'
-            || str_contains($database, 'e2e')
-            || str_contains($database, ':memory:');
-
-        if (! $safe) {
-            $this->error("Refusing to seed a storefront on {$driver}/{$database}.");
+        // Server-side refusal, before any write. The guard does not trust APP_ENV or
+        // the driver name on its own (see E2eDatabaseGuard) and is unit-tested
+        // separately, so a real installation cannot be re-skinned by this command.
+        try {
+            E2eDatabaseGuard::fromConfig()->assertDisposable();
+        } catch (RuntimeException $e) {
+            $this->error($e->getMessage());
 
             return self::FAILURE;
         }

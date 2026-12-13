@@ -37,43 +37,31 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Reclaim the workspace from previous docker runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          rm -rf backend/vendor frontend/node_modules 2>/dev/null
-          sudo rm -rf backend/vendor frontend/node_modules 2>/dev/null
-          # A cancelled/failed run can leave the checkout in a state `actions/checkout`
-          # refuses to work with (stale index.lock, leftover worktree, root-owned .git
-          # objects). Every job here failed at checkout itself, so repair it first.
-          sudo rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
-          rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
-          git worktree prune 2>/dev/null
-          sudo git worktree prune 2>/dev/null
-          # Root-owned leftovers from docker runs are not removable as the runner user.
-          sudo chown -R "$(id -u):$(id -g)" .git 2>/dev/null
-          # The wedge that cost six consecutive runs: an interrupted checkout leaves a
-          # directory that is *not* a git repository (no .git, stray frontend/ sdk/
-          # folders, some of them root-owned from docker). `actions/checkout` cannot
-          # clean or reuse that and fails forever. A workspace is disposable — every
-          # job re-clones from the same commit — so empty it every time, unconditionally.
-          # `-n` keeps sudo from waiting on a password prompt that will never come.
-          echo "emptying the workspace"
-          cd "$GITHUB_WORKSPACE"
-          sudo -n rm -rf ./* ./.[!.]* ./..?* 2>/dev/null
-          rm -rf ./* ./.[!.]* ./..?* 2>/dev/null
-          echo "cleanup done — workspace now holds:"
-          ls -la | head -10
-          {
-            echo "=== pwd ==="; pwd
-            echo "=== .git state ==="; ls -la .git 2>&1 | head -12
-            echo "=== git status ==="; git status --short 2>&1 | head -10
-            echo "=== remote ==="; git remote -v 2>&1
-            echo "=== worktrees ==="; git worktree list 2>&1
-            echo "=== df ==="; df -h . 2>&1 | tail -2
-            echo "=== inodes ==="; df -i . 2>&1 | tail -2
-          } > "$RUNNER_TEMP/ws.txt" 2>&1
-          cat "$RUNNER_TEMP/ws.txt"
-
-
+          # The repair script lives in the repository, which is exactly what may be
+          # missing. Read it from the commit being built so the cleanup never depends
+          # on the state it is about to repair.
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in
+            */_work/*) ;;
+            *) echo "::error::GITHUB_WORKSPACE ('$WS') is not a runner work directory"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/ci-scripts"
+          SCRIPT="$RUNNER_TEMP/ci-scripts/reclaim-workspace.sh"
+          URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/reclaim-workspace.sh"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$URL" -o "$SCRIPT" 2>/dev/null
+          if [ ! -s "$SCRIPT" ]; then
+            # Fall back to the checked-out copy when one is present.
+            SCRIPT="$WS/scripts/ci/reclaim-workspace.sh"
+          fi
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::reclaim script unavailable — refusing to leave the workspace unrepaired"
+            exit 1
+          fi
+          bash "$SCRIPT"
       - uses: actions/checkout@v4
         with:
           clean: true
@@ -139,22 +127,55 @@ jobs:
           echo "resolved php image id: $IMG"
 
       - name: Composer install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
           set +e
-          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
-            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-            composer install --no-interaction --prefer-dist --no-progress \
-            > "$RUNNER_TEMP/composer.log" 2>&1
+          LOG="$RUNNER_TEMP/composer.log"
+          # COMPOSER_HOME lived inside an ephemeral `--rm` container, so the cache
+          # never survived a run and all ~119 locked packages were re-downloaded
+          # every time. A durable directory on the runner makes retries cheap and
+          # removes one cause of the intermittent network failure.
+          mkdir -p "$RUNNER_TEMP/composer-cache" "$RUNNER_TEMP/composer-config"
+          echo "cache dir: $(du -sh "$RUNNER_TEMP/composer-cache" 2>/dev/null | cut -f1 || echo empty)"
+          {
+            echo "=== composer version ==="
+            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+              composer --version 2>&1 | head -3
+            echo "=== install ==="
+          } > "$LOG" 2>&1
+          # Keep the lockfile authoritative: `composer install` never updates it.
+          # Its exit status is captured directly — a network failure must never be
+          # able to read as success, so it is not laundered through a pipe or a group.
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e COMPOSER_HOME=/tmp/composer \
+            -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
+            -v "$PWD/backend:/app" -w /app \
+            -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            "$PHP_IMAGE" \
+            composer install --no-interaction --prefer-dist --no-progress --no-scripts --no-ansi \
+            >> "$LOG" 2>&1
           CODE=$?
+          echo "=== install EXIT=$CODE ===" >> "$LOG"
           echo "composer EXIT=$CODE"
-          tail -40 "$RUNNER_TEMP/composer.log"
+          tail -60 "$LOG"
           if [ "$CODE" -ne 0 ]; then
-            echo "::error::composer install failed — see the tail above"
-            echo "--- workspace ownership ---"
-            ls -ld backend backend/vendor 2>/dev/null
-            ls -l backend/composer.lock
+            echo "::error::composer install failed — publishing the full log"
+            echo "--- lockfile is unchanged? ---"
+            git diff --stat backend/composer.lock
+            jq -Rs '{body: ("<!-- composer-failed -->\n```\n" + . + "\n```")}' "$LOG" \
+              > "$RUNNER_TEMP/c.json" 2>/dev/null \
+              && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+                   -H "Accept: application/vnd.github+json" \
+                   "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                   --data @"$RUNNER_TEMP/c.json" -o /dev/null -w "composer comment=%{http_code}\n"
             exit 1
           fi
+          # Authenticity: the lock must be byte-identical to the committed one.
+          git diff --exit-code backend/composer.lock \
+            || { echo "::error::composer.lock was modified during install"; exit 1; }
 
       - name: phpunit (my suites, verbose, full output)
         run: |
@@ -256,22 +277,31 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Reclaim the workspace from previous docker runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          rm -rf backend/vendor frontend/node_modules 2>/dev/null
-          sudo rm -rf backend/vendor frontend/node_modules 2>/dev/null
-          # A cancelled/failed run can leave the checkout in a state `actions/checkout`
-          # refuses to work with (stale index.lock, leftover worktree, root-owned .git
-          # objects). Every job here failed at checkout itself, so repair it first.
-          sudo rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
-          rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
-          git worktree prune 2>/dev/null
-          sudo git worktree prune 2>/dev/null
-          # Root-owned leftovers from docker runs are not removable as the runner user.
-          sudo chown -R "$(id -u):$(id -g)" .git 2>/dev/null
-          echo "cleanup done"
-          git status --short 2>&1 | head -3
-
+          # The repair script lives in the repository, which is exactly what may be
+          # missing. Read it from the commit being built so the cleanup never depends
+          # on the state it is about to repair.
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in
+            */_work/*) ;;
+            *) echo "::error::GITHUB_WORKSPACE ('$WS') is not a runner work directory"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/ci-scripts"
+          SCRIPT="$RUNNER_TEMP/ci-scripts/reclaim-workspace.sh"
+          URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/reclaim-workspace.sh"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$URL" -o "$SCRIPT" 2>/dev/null
+          if [ ! -s "$SCRIPT" ]; then
+            # Fall back to the checked-out copy when one is present.
+            SCRIPT="$WS/scripts/ci/reclaim-workspace.sh"
+          fi
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::reclaim script unavailable — refusing to leave the workspace unrepaired"
+            exit 1
+          fi
+          bash "$SCRIPT"
       - uses: actions/checkout@v4
         with:
           clean: true
@@ -346,22 +376,31 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Reclaim the workspace from previous docker runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          rm -rf backend/vendor frontend/node_modules 2>/dev/null
-          sudo rm -rf backend/vendor frontend/node_modules 2>/dev/null
-          # A cancelled/failed run can leave the checkout in a state `actions/checkout`
-          # refuses to work with (stale index.lock, leftover worktree, root-owned .git
-          # objects). Every job here failed at checkout itself, so repair it first.
-          sudo rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
-          rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
-          git worktree prune 2>/dev/null
-          sudo git worktree prune 2>/dev/null
-          # Root-owned leftovers from docker runs are not removable as the runner user.
-          sudo chown -R "$(id -u):$(id -g)" .git 2>/dev/null
-          echo "cleanup done"
-          git status --short 2>&1 | head -3
-
+          # The repair script lives in the repository, which is exactly what may be
+          # missing. Read it from the commit being built so the cleanup never depends
+          # on the state it is about to repair.
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in
+            */_work/*) ;;
+            *) echo "::error::GITHUB_WORKSPACE ('$WS') is not a runner work directory"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/ci-scripts"
+          SCRIPT="$RUNNER_TEMP/ci-scripts/reclaim-workspace.sh"
+          URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/reclaim-workspace.sh"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$URL" -o "$SCRIPT" 2>/dev/null
+          if [ ! -s "$SCRIPT" ]; then
+            # Fall back to the checked-out copy when one is present.
+            SCRIPT="$WS/scripts/ci/reclaim-workspace.sh"
+          fi
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::reclaim script unavailable — refusing to leave the workspace unrepaired"
+            exit 1
+          fi
+          bash "$SCRIPT"
       - uses: actions/checkout@v4
         with:
           clean: true
@@ -444,9 +483,23 @@ jobs:
 
       - name: Composer install and prepare both trees
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
-            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-            composer install --no-interaction --prefer-dist --no-progress
+          mkdir -p "$RUNNER_TEMP/composer-cache"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e COMPOSER_HOME=/tmp/composer \
+            -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
+            -v "$PWD/backend:/app" -w /app \
+            -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            "$PHP_IMAGE" \
+            composer install --no-interaction --prefer-dist --no-progress --no-scripts --no-ansi
+          # No `set +e` here, so use an explicit status: a silent network failure
+          # must not hand an empty vendor/ to the two suites.
+          CODE=$?
+          echo "base-tree composer EXIT=$CODE"
+          [ "$CODE" -eq 0 ] || { echo "::error::composer install failed for the base trees"; exit 1; }
+          [ -d backend/vendor ] || { echo "::error::backend/vendor missing after install"; exit 1; }
+          # The lock must be untouched; install must never resolve anything new.
+          git diff --exit-code backend/composer.lock \
+            || { echo "::error::composer.lock changed during install"; exit 1; }
           cp -a backend/vendor "$BASE_TREE/backend/vendor"
           # Neither tree has these after a fresh checkout/archive; Laravel will not boot
           # without them (this is what kept the base run from reaching phpunit).
@@ -595,22 +648,31 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Reclaim the workspace from previous docker runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          rm -rf backend/vendor frontend/node_modules 2>/dev/null
-          sudo rm -rf backend/vendor frontend/node_modules 2>/dev/null
-          # A cancelled/failed run can leave the checkout in a state `actions/checkout`
-          # refuses to work with (stale index.lock, leftover worktree, root-owned .git
-          # objects). Every job here failed at checkout itself, so repair it first.
-          sudo rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
-          rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
-          git worktree prune 2>/dev/null
-          sudo git worktree prune 2>/dev/null
-          # Root-owned leftovers from docker runs are not removable as the runner user.
-          sudo chown -R "$(id -u):$(id -g)" .git 2>/dev/null
-          echo "cleanup done"
-          git status --short 2>&1 | head -3
-
+          # The repair script lives in the repository, which is exactly what may be
+          # missing. Read it from the commit being built so the cleanup never depends
+          # on the state it is about to repair.
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in
+            */_work/*) ;;
+            *) echo "::error::GITHUB_WORKSPACE ('$WS') is not a runner work directory"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/ci-scripts"
+          SCRIPT="$RUNNER_TEMP/ci-scripts/reclaim-workspace.sh"
+          URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/reclaim-workspace.sh"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$URL" -o "$SCRIPT" 2>/dev/null
+          if [ ! -s "$SCRIPT" ]; then
+            # Fall back to the checked-out copy when one is present.
+            SCRIPT="$WS/scripts/ci/reclaim-workspace.sh"
+          fi
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::reclaim script unavailable — refusing to leave the workspace unrepaired"
+            exit 1
+          fi
+          bash "$SCRIPT"
       - uses: actions/checkout@v4
         with:
           clean: true

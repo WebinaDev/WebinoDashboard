@@ -96,19 +96,75 @@ final class ModuleRegistry
             return;
         }
 
+        $key = $this->fingerprintKey();
         $fingerprint = $this->catalogFingerprint();
-        if (Cache::get(self::FINGERPRINT_KEY) === $fingerprint) {
+
+        if (Cache::get($key) === $fingerprint) {
             return;
         }
 
-        Cache::lock(self::FINGERPRINT_KEY.':lock', 30)->get(function () use ($fingerprint) {
-            if (Cache::get(self::FINGERPRINT_KEY) !== $fingerprint) {
+        // The lock keeps two concurrent first requests from both syncing. Not every
+        // cache store can provide one (`Cache::lock` throws on a store that is not a
+        // LockProvider), and a missing lock is not a reason to fail the request —
+        // fall back to booting directly. The work is idempotent upserts, so the worst
+        // case is doing it twice at cold start.
+        $boot = function () use ($key, $fingerprint): void {
+            if (Cache::get($key) !== $fingerprint) {
                 $this->boot();
             }
-        });
+        };
+
+        try {
+            Cache::lock($key.':lock', 30)->get($boot);
+        } catch (\Throwable) {
+            $boot();
+        }
     }
 
     public const FINGERPRINT_KEY = 'kernel:catalog_fp';
+
+    /**
+     * Fingerprint key, scoped to the database it describes.
+     *
+     * The key used to be the constant string `kernel:catalog_fp`. Two deployments —
+     * or a test run and a dev run — that share a cache store (a file cache directory
+     * is the ordinary case on one host) would then see each other's fingerprint. The
+     * second database would be told "already synced" and boot would be skipped, so a
+     * freshly migrated database never got its module catalog. Including the database
+     * identity makes that impossible.
+     */
+    public function fingerprintKey(): string
+    {
+        $connection = (string) config('database.default');
+        $driver = (string) config("database.connections.{$connection}.driver");
+        $database = (string) config("database.connections.{$connection}.database");
+
+        return self::FINGERPRINT_KEY.':'.substr(sha1($connection.'|'.$driver.'|'.$database), 0, 16);
+    }
+
+    /**
+     * Drop every cached artifact of the catalog, so the next request re-syncs.
+     *
+     * Called when modules are installed, removed or re-enabled; without it a changed
+     * manifest is only noticed once the fingerprint is recomputed, and the derived
+     * payloads would keep serving the old shape for their TTL.
+     */
+    public function flushCatalogCache(): void
+    {
+        Cache::forget($this->fingerprintKey());
+        Cache::forget('kernel:site_types');
+        Cache::forget('kernel:registry');
+    }
+
+    private function rememberFingerprint(): void
+    {
+        $ttl = (int) config('webino_runtime.catalog_fingerprint_ttl', 86400);
+        Cache::put(
+            $this->fingerprintKey(),
+            $this->catalogFingerprint(),
+            $ttl > 0 ? now()->addSeconds($ttl) : null,
+        );
+    }
 
     public function catalogFingerprint(): string
     {
@@ -121,9 +177,11 @@ final class ModuleRegistry
 
         $this->syncCatalog();
         $this->syncSiteTypes();
+        // Derived payloads describe the catalog we just wrote, so they must go; the
+        // fingerprint goes with them and is re-stamped from the new state.
         Cache::forget('kernel:site_types');
         Cache::forget('kernel:registry');
-        Cache::put(self::FINGERPRINT_KEY, $this->catalogFingerprint(), now()->addDay());
+        $this->rememberFingerprint();
     }
 
     private function ensureCatalogWritable(): void
