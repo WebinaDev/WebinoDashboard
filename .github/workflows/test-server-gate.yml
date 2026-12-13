@@ -60,8 +60,33 @@ jobs:
 
 
       - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
         with:
           clean: true
+
+      - name: Verify the checkout landed
+        if: steps.checkout.outcome != 'success'
+        run: |
+          set +e
+          echo "::group::checkout error"
+          echo "outcome=${{ steps.checkout.outcome }}"
+          echo "::endgroup::"
+          echo "::group::workspace"
+          pwd; ls -la | head -20
+          ls -la .git 2>&1 | head -10
+          git status 2>&1 | head -10
+          git log --oneline -1 2>&1
+          df -h . | tail -2
+          echo "::endgroup::"
+          { pwd; ls -la | head -20; ls -la .git 2>&1 | head -10; git status 2>&1 | head -10;
+            git log --oneline -1 2>&1; df -h . | tail -2; } > "$RUNNER_TEMP/co.txt" 2>&1
+          { echo "full clone instead"; } >> "$RUNNER_TEMP/co.txt"
+          # Fall back to a plain clone/fetch when the action cannot check out.
+          git fetch --no-tags origin+refs/heads/*:refs/remotes/origin/* 2>&1 | tail -5
+          git checkout -f "$GITHUB_SHA" 2>&1 | tail -5
+          exit 1
+
 
       - name: Stage an isolated backend/.env
         run: |
@@ -241,8 +266,25 @@ jobs:
           git status --short 2>&1 | head -3
 
       - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
         with:
           clean: true
+
+      - name: Verify the checkout landed
+        if: steps.checkout.outcome != 'success'
+        run: |
+          set +e
+          echo "::group::workspace"
+          pwd; ls -la | head -20
+          ls -la .git 2>&1 | head -10
+          git status 2>&1 | head -10
+          git log --oneline -1 2>&1
+          df -h . | tail -2
+          echo "::endgroup::"
+          git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*' 2>&1 | tail -5
+          git checkout -f "$GITHUB_SHA" 2>&1 | tail -5
+          exit 1
 
       - name: Node
         run: |
@@ -330,8 +372,25 @@ jobs:
           git status --short 2>&1 | head -3
 
       - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
         with:
           clean: true
+
+      - name: Verify the checkout landed
+        if: steps.checkout.outcome != 'success'
+        run: |
+          set +e
+          echo "::group::workspace"
+          pwd; ls -la | head -20
+          ls -la .git 2>&1 | head -10
+          git status 2>&1 | head -10
+          git log --oneline -1 2>&1
+          df -h . | tail -2
+          echo "::endgroup::"
+          git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*' 2>&1 | tail -5
+          git checkout -f "$GITHUB_SHA" 2>&1 | tail -5
+          exit 1
           fetch-depth: 0
 
       - name: Resolve php image
@@ -538,8 +597,25 @@ jobs:
           git status --short 2>&1 | head -3
 
       - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
         with:
           clean: true
+
+      - name: Verify the checkout landed
+        if: steps.checkout.outcome != 'success'
+        run: |
+          set +e
+          echo "::group::workspace"
+          pwd; ls -la | head -20
+          ls -la .git 2>&1 | head -10
+          git status 2>&1 | head -10
+          git log --oneline -1 2>&1
+          df -h . | tail -2
+          echo "::endgroup::"
+          git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*' 2>&1 | tail -5
+          git checkout -f "$GITHUB_SHA" 2>&1 | tail -5
+          exit 1
 
       - name: Resolve php image
         run: |
