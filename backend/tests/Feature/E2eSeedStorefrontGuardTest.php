@@ -85,8 +85,29 @@ class E2eSeedStorefrontGuardTest extends TestCase
             $this->markTestSkipped('orders table is not part of this schema');
         }
 
+        // orders.user_id is NOT NULL with a foreign key, so the order needs a real
+        // buyer: a shop that has taken orders has customers, which is the point.
+        $tenant = Tenant::query()->create([
+            'name' => 'Live shop',
+            'slug' => 'live-shop',
+            'domain' => 'live.test',
+            'license_key' => 'k',
+            'setup_completed' => true,
+            'store_display_name' => 'Live shop',
+            'default_currency' => 'IRR',
+        ]);
+
+        $userId = DB::table('users')->insertGetId([
+            'name' => 'Buyer',
+            'email' => 'buyer@example.com',
+            'password' => bcrypt('secret'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         DB::table('orders')->insert([
-            'tenant_id' => 1,
+            'tenant_id' => $tenant->id,
+            'user_id' => $userId,
             'status' => 'paid',
             'total_minor' => 1000,
             'created_at' => now(),

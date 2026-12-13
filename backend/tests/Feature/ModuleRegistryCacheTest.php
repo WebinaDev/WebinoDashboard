@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Kernel\ModuleRegistry;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
@@ -21,6 +22,9 @@ use Tests\TestCase;
  */
 class ModuleRegistryCacheTest extends TestCase
 {
+    // bootIfChanged() reads and writes the catalog tables, so the schema has to exist.
+    use RefreshDatabase;
+
     public function test_fingerprint_key_is_scoped_to_the_database(): void
     {
         $registry = app(ModuleRegistry::class);

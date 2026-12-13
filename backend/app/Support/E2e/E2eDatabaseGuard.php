@@ -105,9 +105,18 @@ final class E2eDatabaseGuard
 
         // Real data is the strongest signal, and it is checked last so the message
         // explains the config problem first when both are present.
-        $occupied = $this->occupiedReason();
-        if ($occupied !== null) {
-            $problems[] = $occupied;
+        // Inspect the very connection whose settings were just validated. Reading
+        // through the ambient default would let the two diverge — validating one
+        // database and then asking questions of another.
+        //
+        // Only skipped when there is no Laravel application at all, which happens in
+        // the config-only unit tests. Inside a real command run the framework is
+        // always booted, and any failure to inspect is a refusal, not a pass.
+        if ($this->hasRunningApplication()) {
+            $occupied = $this->occupiedReason($connection);
+            if ($occupied !== null) {
+                $problems[] = $occupied;
+            }
         }
 
         return $problems;
@@ -156,7 +165,28 @@ final class E2eDatabaseGuard
      * untouched. Counts only tables that a store cannot plausibly have populated
      * in a fixture that has never been seeded.
      */
-    private function occupiedReason(): ?string
+    /**
+     * Whether a Laravel application is available to query. The config-only unit tests
+     * construct this class without booting one; a real command run always has it.
+     */
+    private function hasRunningApplication(): bool
+    {
+        try {
+            $container = \Illuminate\Container\Container::getInstance();
+
+            return $container !== null && $container->bound('db');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** Schema builder for the connection under inspection, not the ambient one. */
+    private function schema(string $connection): \Illuminate\Database\Schema\Builder
+    {
+        return DB::connection($connection)->getSchemaBuilder();
+    }
+
+    private function occupiedReason(string $connection): ?string
     {
         // Commerce data is the discriminator. `db:seed` legitimately creates one
         // tenant and one admin user in the e2e database, so counting those refuses
@@ -174,11 +204,11 @@ final class E2eDatabaseGuard
 
         foreach ($signals as $table => $why) {
             try {
-                if (! DB::getSchemaBuilder()->hasTable($table)) {
+                if (! $this->schema($connection)->hasTable($table)) {
                     continue;
                 }
 
-                $count = (int) DB::table($table)->count();
+                $count = (int) DB::connection($connection)->table($table)->count();
                 if ($count > 0) {
                     return "table `{$table}` holds {$count} row(s) — {$why}, so this database has real data";
                 }
@@ -192,8 +222,8 @@ final class E2eDatabaseGuard
         // More than the single tenant that `db:seed` creates means this database has
         // been used for more than the gate's fixture.
         try {
-            if (DB::getSchemaBuilder()->hasTable('tenants')) {
-                $tenants = (int) DB::table('tenants')->count();
+            if ($this->schema($connection)->hasTable('tenants')) {
+                $tenants = (int) DB::connection($connection)->table('tenants')->count();
                 if ($tenants > 1) {
                     return "{$tenants} tenants exist — a disposable fixture has at most one";
                 }
