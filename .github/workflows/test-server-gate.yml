@@ -710,3 +710,4 @@ jobs:
           pkill -f "next dev" 2>/dev/null || true
           rm -f backend/database/e2e.sqlite backend/database/e2e.sqlite-wal \
                 backend/database/e2e.sqlite-shm "$RUNNER_TEMP/e2e.env"
+
