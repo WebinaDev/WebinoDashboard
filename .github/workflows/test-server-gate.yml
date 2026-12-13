@@ -1082,6 +1082,15 @@ jobs:
                   const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
                   const body = await r.text();
                   console.log("fetch:", r.status, body.length, "bytes from", url);
+                  // The header is what several specs assert on first. Report whether
+                  // the served document contains it at all, and which shell classes
+                  // came with it — a missing header in the HTML is a very different
+                  // bug from a header that hydration removed.
+                  console.log("has <header>:", /<header[\s>]/.test(body));
+                  console.log("has sc-header:", body.includes("sc-header"));
+                  const shell = body.match(/class="[^"]*sf-skin-[a-z0-9-]+[^"]*"/);
+                  console.log("shell class:", shell ? shell[0] : "(none)");
+                  console.log("has sc-mega:", body.includes("sc-mega"));
                   console.log("has sc-cart:", body.includes("sc-cart"));
                 } catch (e) {
                   console.log("fetch FAILED from", url, "->", e.name, e.message);
