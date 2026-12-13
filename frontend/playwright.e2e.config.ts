@@ -15,6 +15,12 @@ export default defineConfig({
   retries: 1,
   workers: 1,
   reporter: "list",
+  // A test gets 90s: a navigation plus its assertions. The default 30s was
+  // exactly page.goto's budget, so the beforeEach navigation alone could consume
+  // the whole test and every spec failed as "test timeout ... in beforeEach" with
+  // no assertion ever evaluated.
+  timeout: 90_000,
+  expect: { timeout: 10_000 },
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3080",
     trace: "on-first-retry",

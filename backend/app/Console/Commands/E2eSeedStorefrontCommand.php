@@ -133,8 +133,45 @@ class E2eSeedStorefrontCommand extends Command
             return self::FAILURE;
         }
 
+        // The browser specs assert that each of the six product states is labelled
+        // honestly. The demo seeder only creates plain priced products, so nothing
+        // exercised the other states and the specs either skipped or failed on a
+        // missing fixture. Create one product per state, derived the same way the
+        // API derives it (see SerializesCatalogProduct::productState).
+        $this->seedStateFixtures($tenant);
+
         $this->info('storefront provisioned');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * One product per `product_state`, so every state is reachable from the public
+     * catalog and the storefront specs can check what a shopper is told.
+     */
+    private function seedStateFixtures(Tenant $tenant): void
+    {
+        $fixtures = [
+            ['slug' => 'e2e-state-unavailable', 'name' => 'نمونهٔ ناموجود', 'type' => 'simple', 'price' => 1200000, 'attrs' => ['is_sold_out' => true, 'manage_stock' => true, 'stock' => 0]],
+            ['slug' => 'e2e-state-call', 'name' => 'نمونهٔ استعلام قیمت', 'type' => 'simple', 'price' => 1500000, 'attrs' => ['lock_price' => true]],
+            ['slug' => 'e2e-state-external', 'name' => 'نمونهٔ فروشگاه دیگر', 'type' => 'external', 'price' => 2000000, 'attrs' => ['external_url' => 'https://example.com/e2e-external']],
+            ['slug' => 'e2e-state-free', 'name' => 'نمونهٔ رایگان', 'type' => 'simple', 'price' => 0, 'attrs' => []],
+        ];
+
+        foreach ($fixtures as $fixture) {
+            Product::query()->updateOrCreate(
+                ['tenant_id' => $tenant->id, 'slug' => $fixture['slug']],
+                array_merge([
+                    'name' => $fixture['name'],
+                    'description' => 'محصول نمونه برای آزمون حالت نمایش در مرورگر.',
+                    'type' => $fixture['type'],
+                    'price_minor' => $fixture['price'],
+                    'currency' => 'IRR',
+                    'is_active' => true,
+                    'is_available' => true,
+                ], $fixture['attrs'])
+            );
+            $this->line("fixture {$fixture['slug']} ({$fixture['type']})");
+        }
     }
 }

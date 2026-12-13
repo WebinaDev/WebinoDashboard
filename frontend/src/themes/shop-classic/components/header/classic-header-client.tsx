@@ -262,6 +262,8 @@ function LiveSearch({
       }}
     >
       <input
+        type="search"
+        name="q"
         value={query}
         onChange={(e) => {
           setQuery(e.target.value)

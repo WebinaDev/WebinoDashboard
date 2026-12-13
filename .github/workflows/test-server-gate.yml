@@ -852,6 +852,19 @@ jobs:
                 "http://127.0.0.1:${API_PORT}/api/v1/public/kernel/activations")
               echo "  call $n -> $out"
             done
+            echo "=== catalog payload shape (what the specs read) ==="
+            curl -s -m 60 "http://127.0.0.1:3080/api/v1/public/catalog?limit=60" \
+              | head -c 1200
+            echo
+            echo "=== product states in the seeded catalog ==="
+            curl -s -m 60 "http://127.0.0.1:3080/api/v1/public/catalog?limit=60" \
+              | grep -o '"slug":"[a-z0-9-]*"' | head -12
+            curl -s -m 60 "http://127.0.0.1:3080/api/v1/public/catalog?limit=60" \
+              | grep -o '"stock_status":"[a-z_]*"' | sort | uniq -c
+            curl -s -m 60 "http://127.0.0.1:3080/api/v1/public/catalog?limit=60" \
+              | grep -o '"state":"[a-z_]*"' | sort | uniq -c
+            echo "=== mega menu trigger present? ==="
+            curl -s -m 60 "http://127.0.0.1:3080/" | grep -c "sc-mega\|megamenu" || echo 0
             echo "=== API timing, direct to the backend (bypasses the storefront) ==="
             for ep in "kernel/activations" "catalog?limit=3" "tenant" "pages/cart"; do
               out=$(curl -s -m 120 -o /dev/null -w "%{http_code} %{time_total}s" \

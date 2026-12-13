@@ -31,7 +31,9 @@ const ALLOW_SKIP = process.env.E2E_ALLOW_SKIP === "1"
 
 async function reachable(page: Page): Promise<boolean> {
   try {
-    const res = await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30_000 })
+    // Generous but below the test budget: a dev-mode first compile of a route can
+    // take several seconds even when the API is fast.
+    const res = await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45_000 })
     return Boolean(res && res.status() < 500)
   } catch (err) {
     if (!ALLOW_SKIP) {
@@ -58,8 +60,10 @@ test.describe("classic storefront — public shop", () => {
     await expect(header).toBeVisible()
 
     // Search is a real input the shopper types into, not a decorative icon.
+    // type="search" is what the checkout/header contract publishes; the fallback
+    // keeps the selector honest for a plain text input.
     const search = header.locator('input[type="search"], input[type="text"]').first()
-    await expect(search).toBeVisible()
+    await expect(search).toBeVisible({ timeout: 15_000 })
     await search.click()
     await search.fill("قهوه")
 
@@ -143,36 +147,45 @@ test.describe("classic storefront — product states", () => {
   // Each state has a distinct honest rendering; the point is that a shopper is told
   // the truth (out of stock, price on call, external, free) rather than seeing a
   // buy button for something they cannot buy.
-  const STATES: { state: string; expect: RegExp }[] = [
-    { state: "out of stock", expect: /ناموجود|اتمام|موجود نیست/i },
-    { state: "price on call", expect: /تماس|استعلام/i },
-    { state: "external", expect: /خرید از|فروشگاه دیگر|مشاهده در/i },
+  // `state` is the backend's `product_state` value (SerializesCatalogProduct), and
+  // `label` is what a shopper should read. The values are the contract; the old
+  // spec guessed "out of stock"/"price on call", which never matched the API.
+  const STATES: { state: string; label: string; expect: RegExp }[] = [
+    { state: "unavailable", label: "out of stock", expect: /ناموجود|اتمام|موجود نیست/i },
+    { state: "call", label: "price on call", expect: /تماس|استعلام/i },
+    { state: "external", label: "external", expect: /خرید از|فروشگاه دیگر|مشاهده در/i },
   ]
 
-  for (const { state, expect: pattern } of STATES) {
-    test(`a product in the «${state}» state is labelled truthfully`, async ({ page }) => {
+  // The catalog is fetched once for the whole describe block. Requesting it per
+  // test tripped the public rate limiter (429) partway through the run, which made
+  // three specs fail for a reason that had nothing to do with product states.
+  type CatalogItem = Record<string, unknown>
+  let catalog: CatalogItem[] = []
+
+  test.beforeAll(async ({ request }) => {
+    const res = await request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
+    expect(res.ok(), `catalog endpoint answered ${res.status()}`).toBeTruthy()
+    const json = await res.json().catch(() => null)
+    // The public catalog returns `data.items`; reading `data.products` here is how
+    // this spec concluded the seeded catalog was empty while the shop page rendered
+    // products from it.
+    catalog = Array.isArray(json?.data?.items) ? json.data.items : []
+    // The gate seeds a demo catalog before these specs run. An empty one means
+    // provisioning failed, and skipping here is what let a 404 storefront look green.
+    expect(catalog.length, "the seeded catalog is empty").toBeGreaterThan(0)
+  })
+
+  for (const { state, label, expect: pattern } of STATES) {
+    test(`a product in the «${label}» state is labelled truthfully`, async ({ page }) => {
       await reachable(page)
 
-      // Find a real product in that state from the public catalog rather than guess a slug.
-      const res = await page.request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
-      expect(res.ok(), `catalog endpoint answered ${res.status()}`).toBeTruthy()
-      const json = await res.json().catch(() => null)
-      const products: Array<Record<string, unknown>> = Array.isArray(json?.data?.products) ? json.data.products : []
-      // The gate seeds a demo catalog before these specs run. An empty one means
-      // provisioning failed, and skipping here is what let a 404 storefront look green.
-      expect(products.length, "the seeded catalog is empty").toBeGreaterThan(0)
-
-      const match = products.find((p) => {
-        const stock = String(p.stock_status ?? p.stockStatus ?? "").toLowerCase()
-        const price = Number(p.price ?? 0)
-        if (state === "out of stock") return stock === "outofstock" || stock === "out_of_stock" || p.in_stock === false
-        if (state === "free") return price === 0 && p.type !== "external"
-        if (state === "external") return String(p.type ?? "").toLowerCase() === "external"
-        return false
-      })
+      // `product_state` is the backend's own derived answer — the contract this
+      // storefront renders from — so the spec asks it rather than re-deriving state
+      // from price and stock the way the UI used to guess.
+      const match = catalog.find((p) => String(p.product_state ?? "") === state)
       expect(
         match,
-        `the seeded catalog has no product in the «${state}» state — this spec exists to check that state, so its absence is a fixture failure, not a pass`,
+        `the seeded catalog has no product in the «${label}» state (product_state=${state}) — this spec exists to check that state, so its absence is a fixture failure, not a pass`,
       ).toBeTruthy()
 
       await page.goto(`/product/${match!.slug}`, { waitUntil: "domcontentloaded" })
@@ -187,9 +200,11 @@ test.describe("classic storefront — mobile", () => {
   test("mobile header opens the drawer and the search panel works", async ({ page }) => {
     await reachable(page)
 
-    // The burger is the only way into navigation on a phone.
+    // The burger is the only way into navigation on a phone. Wait for hydration
+    // before inspecting it: the header is a client component, and count() does not
+    // retry, so it can run before the markup exists.
     const burger = page.locator('header button[aria-label*="منو"], header [class*="burger"], header [class*="hamburger"]').first()
-    expect(await burger.count(), "the mobile header has no burger button").toBeGreaterThan(0)
+    await expect(burger, "the mobile header has no burger button").toBeVisible({ timeout: 15_000 })
 
     await burger.tap()
     const drawer = page.locator('[class*="drawer"], [class*="mobile"], [role="dialog"]').first()
