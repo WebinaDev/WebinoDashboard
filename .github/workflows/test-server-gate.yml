@@ -62,7 +62,40 @@ jobs:
             exit 1
           fi
           bash "$SCRIPT"
+          echo "=== post-repair state ==="
+          ls -A "$WS" 2>/dev/null | head -20
+          echo "entries: $(ls -A "$WS" 2>/dev/null | wc -l)"
+          echo "is a git checkout: $([ -d "$WS/.git" ] && echo yes || echo no)"
+          df -h "$WS" | tail -1
+      # Retried once: actions/checkout can fail on a self-hosted runner whose tree
+      # was being written by a previous run. The retry clears the directory itself
+      # (contents are already in quarantine) instead of failing the whole job with
+      # no test having run — which is what happened three runs in a row.
       - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
+        with:
+          clean: true
+
+      - name: Clear the workspace if the checkout failed
+        if: steps.checkout.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in */_work/*) ;; *) echo "::error::refusing to clear '$WS'"; exit 1 ;; esac
+          echo "checkout failed — moving the remaining entries aside before retrying"
+          Q="$(cd "$WS/../.." && pwd)/quarantine/$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_ID:-x}-retry"
+          mkdir -p "$Q" 2>/dev/null
+          for entry in "$WS"/* "$WS"/.[!.]* "$WS"/..?*; do
+            [ -e "$entry" ] || [ -L "$entry" ] || continue
+            sudo -n mv "$entry" "$Q/" 2>/dev/null || mv "$entry" "$Q/" 2>/dev/null
+          done
+          echo "moved aside to $Q"; ls -A "$WS" | wc -l
+
+      - uses: actions/checkout@v4
+        if: steps.checkout.outcome == 'failure'
         with:
           clean: true
 
@@ -302,6 +335,11 @@ jobs:
             exit 1
           fi
           bash "$SCRIPT"
+          echo "=== post-repair state ==="
+          ls -A "$WS" 2>/dev/null | head -20
+          echo "entries: $(ls -A "$WS" 2>/dev/null | wc -l)"
+          echo "is a git checkout: $([ -d "$WS/.git" ] && echo yes || echo no)"
+          df -h "$WS" | tail -1
       - uses: actions/checkout@v4
         with:
           clean: true
@@ -401,6 +439,11 @@ jobs:
             exit 1
           fi
           bash "$SCRIPT"
+          echo "=== post-repair state ==="
+          ls -A "$WS" 2>/dev/null | head -20
+          echo "entries: $(ls -A "$WS" 2>/dev/null | wc -l)"
+          echo "is a git checkout: $([ -d "$WS/.git" ] && echo yes || echo no)"
+          df -h "$WS" | tail -1
       - uses: actions/checkout@v4
         with:
           clean: true
@@ -673,6 +716,11 @@ jobs:
             exit 1
           fi
           bash "$SCRIPT"
+          echo "=== post-repair state ==="
+          ls -A "$WS" 2>/dev/null | head -20
+          echo "entries: $(ls -A "$WS" 2>/dev/null | wc -l)"
+          echo "is a git checkout: $([ -d "$WS/.git" ] && echo yes || echo no)"
+          df -h "$WS" | tail -1
       - uses: actions/checkout@v4
         with:
           clean: true
@@ -689,12 +737,6 @@ jobs:
           NODE=$(find /opt -maxdepth 5 -type f -name node -path '*node*bin*' 2>/dev/null | head -1)
           test -n "$NODE" || { echo "no node found under /opt"; exit 1; }
           echo "$(dirname "$NODE")" >> "$GITHUB_PATH"
-
-      - name: Composer install
-        run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
-            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-            composer install --no-interaction --prefer-dist --no-progress
 
       - name: Create the throwaway database
         run: |
