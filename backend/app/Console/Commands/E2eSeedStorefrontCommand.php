@@ -95,6 +95,28 @@ class E2eSeedStorefrontCommand extends Command
         $this->info('active theme: '.($tenant->active_theme_slug ?? '(none)'));
         $this->info('activations: '.count($published));
 
+        // Name the layer that is wrong when the storefront 404s: the catalog
+        // submodule is what claims /shop, /cart and /product/*, and it has to be
+        // present in BOTH the tenant modules and the published activations.
+        $groups = [];
+        foreach ($published as $a) {
+            $groups[$a['module_slug'] ?? '?'] = ($groups[$a['module_slug'] ?? '?'] ?? 0) + 1;
+        }
+        $this->line('activation modules: '.json_encode($groups, JSON_UNESCAPED_UNICODE));
+
+        $catalogActive = collect($published)->contains(
+            fn ($a) => ($a['module_slug'] ?? '') === 'commerce' && ($a['submodule_slug'] ?? '') === 'catalog'
+        );
+        $this->line('commerce/catalog active: '.($catalogActive ? 'yes' : 'NO'));
+
+        $stRows = \App\Models\SiteTypeActivation::query()->count();
+        $this->line("site_type_activations rows: {$stRows}");
+
+        $tm = \App\Models\TenantModule::query()
+            ->where('tenant_id', $tenant->id)->where('module_slug', 'commerce')->first();
+        $this->line('tenant_modules commerce: '.($tm ? ('enabled='.($tm->enabled ? '1' : '0').' licensed='.($tm->licensed ? '1' : '0')) : 'MISSING'));
+
+
         $products = Product::query()->where('tenant_id', $tenant->id)->count();
         $this->info("products: {$products}");
 

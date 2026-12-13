@@ -823,8 +823,13 @@ jobs:
               out=$(curl -s -o /tmp/b.html -w "%{http_code} %{size_download}" "http://127.0.0.1:3080$path")
               echo "$path -> $out"
             done
-            echo "=== activations ==="
-            curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" | head -c 800
+            echo "=== activations (module/submodule pairs) ==="
+            curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" \
+              | grep -o '"module_slug":"[a-z_]*","submodule_slug":"[a-z_]*","enabled":[a-z]*' \
+              | sed 's/"module_slug":"//;s/","submodule_slug":"/\//;s/","enabled":/ /' | sort
+            echo "=== storefront-scoped (commerce/auth) ==="
+            curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" \
+              | grep -o '"module_slug":"commerce","submodule_slug":"[a-z_]*","enabled":[a-z]*' | sort
             echo
             echo "=== catalog ==="
             curl -s "http://127.0.0.1:3080/api/v1/public/catalog?limit=3" | head -c 600
