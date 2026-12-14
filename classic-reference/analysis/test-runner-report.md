@@ -369,8 +369,75 @@ run **49247235395** on **`2407f60`**, `workflow_dispatch`, matching the local HE
 Focused suites: 43 passed, 146 assertions. Identical counts to the run above, on
 the final commit.
 
+## The 174 backend failures, test by test
+
+Earlier runs compared failing **class names**. That is not enough: two runs can report
+the same 55 classes while a *different* test inside one of them fails, and the counts
+would still match. The gate now compares JUnit test identity (`class::name`) and
+publishes the four buckets; run **49252661305** on **`d25691b`** is the first run with
+that data.
+
+| Bucket | Count |
+| --- | --- |
+| Tests executed — base / branch | 1063 / 1092 |
+| Failing tests — base / branch | 176 / 174 |
+| **Regressed** (fail on branch, not on base) | **0** |
+| **Fixed** (fail on base, not on branch) | **2** |
+| Still failing with a **different** message | **0** |
+| Still failing, identical message on both sides | **174** |
+
+The two fixed tests are this branch's own work:
+`SiteTypeDemoSeederTest::test_set_default_theme_endpoint` and
+`SiteTypeProfilesBlogTest::test_blog_default_theme_is_in_catalog_for_blog` — the
+default-theme fix (requirement #4) is what turned them green.
+
+So no failure on this branch is caused by this branch, and none of the 174 changed
+behaviour. Their exception types, from the same comment:
+
+| Type | Count |
+| --- | --- |
+| `PHPUnit\Framework\ExpectationFailedException` | 107 |
+| `Illuminate\Database\QueryException` | 41 |
+| `Illuminate\Validation\ValidationException` | 15 |
+| `Illuminate\Contracts\Container\BindingResolutionException` | 4 |
+| `Error` | 4 |
+| `ErrorException` | 2 |
+| `PHPUnit\Framework\AssertionFailedError` | 1 |
+
+The clusters are café/POS (menu import, phone reservations, reports, offline shifts),
+accounting journals, and payment integrations — none of them touched by the classic
+theme work. `AnalysisPipeline`-style assertions are not involved: every entry carries
+a concrete exception type, so these are genuine failures and not missing fixtures.
+
+**This is not "backend fully green".** 174 tests fail on this branch. They also fail,
+with the same messages, on `5f9176a`; that is what makes them pre-existing, and this
+branch makes no claim about their causes beyond that evidence.
+
+### What the earlier class-name comparison could not see
+
+It produced a class name that does not exist: `Tests\Feature\FinancialReportExportTe`,
+a truncated `FinancialReportExportTest`. That is how the previous comment was built —
+by scraping `FAILED Tests\…` out of PHPUnit's console output — and it is why the
+numbers in it cannot be trusted. The JUnit report is now the only source.
+
+### Browser job, run 49252661305
+
+That job did **not** fail a spec. It refused to run:
+
+```
+skipping the spec run: the Playwright client does not match the image
+```
+
+`npm i` had installed the image's version inside the checkout's own `node_modules`,
+where `npx` still resolved the lock's stale client; the guard then failed the job on
+the mismatch it had just failed to repair. Fixed in `782e830` by installing into a
+scratch prefix the spec run actually invokes. The storefront itself was healthy in
+that same job — the route probe answered 200 for `/`, `/shop`, `/cart`, `/checkout`,
+`/account` and a product page, and the catalog carried all six product states.
+
 ## Outstanding
 
-Nothing on the acceptance list for this branch. The remaining backend failures are
-pre-existing and belong to a separate piece of work; this branch neither causes nor
-claims them.
+- The 174 pre-existing backend failures above: real, old, and out of scope here.
+- `L64`/`L70`/`L71` in `p-audit-v2-status-matrix.md` were blocked only by "no browser";
+  they are re-openable now and the desktop+mobile comparison is the remaining step.
+- Live publish on parisma (`L72`): still blocked, see `p15-p16-status.md`.

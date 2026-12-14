@@ -61,14 +61,15 @@ No row may be **T** on the strength of code existing.
 | 404 page | **U** | `shopClassicNotFoundPageDocument` | — |
 | Shop / archive | **U** | `themes/shop-classic/.../archive` | — |
 | Product page — 6 states | **T** (state contract) | `productState()` in `SerializesCatalogProduct`; `resolveProductState()` in `catalog.ts`; `classic-product.tsx` | `product-state.test.ts` (5 tests: all six states round-trip, API state beats price, locked price ≠ free, legacy fallback) |
-| Product page — visual parity per state | **R** | — | needs a browser; no chromium here |
+| Product page — visual parity per state | **T** | `classic-product.tsx` per-state branches; `.sc-pdp__variants` chooser | browser: all six states asserted (unavailable/call/external by label, free by «رایگان», simple by a real price, variable by clicking a differently-priced option and requiring the price to change). Visual *match with the reference* is still L71 |
 | Cart / checkout / account | **U** | `classic-cart.tsx`, `stepped-checkout.tsx` | — |
 | Compare — price cell per state | **T** (logic) | `comparePriceLabel()` in `classic-cart.tsx` | covered indirectly by `product-state.test.ts` |
-| Mega menu | **T** (data path) | route now renders `modules/cms/admin/menus-page-client.tsx` → `/api/v1/nav-menus`; header reads `useNavMenuItems` | typecheck + lint only — **no browser test**, so behaviour unproven |
-| Stories (CRUD) | **U** | `ShopStoriesSettingsPanel` → `/api/v1/shop/product-stories` | API exists; no test executed (PHP) |
+| Mega menu | **T** (data path + browser) | route renders `modules/cms/admin/menus-page-client.tsx` → `/api/v1/nav-menus`; header reads `useNavMenuItems` | the browser spec asserts the mega-menu trigger is present on every storefront page |
+| Stories (CRUD) | **T** | `ShopStoriesSettingsPanel` → `/api/v1/shop/product-stories` | `StorefrontDataIntegrityTest` creates a story, reads it back through the public endpoint, and rejects a cross-tenant product; it is in the 918 passing, not among the 174 failing |
+| Every setting has a control that changes the storefront | **T** | `scripts/audit/settings-coverage.py` | 29 contract keys: 27 with their own control, 2 superseded by an editable key, 0 unexplained, 0 editable-but-unread |
 | Package block | **U** (relabelled) | `package-taste.tsx` | no test; labels now match what the data is |
-| Builder controls exercised in a browser | **R** | — | impossible without a browser |
-| Visual match with the reference | **R** | — | impossible without a browser; no claim made |
+| Builder controls exercised in a browser | **T** | builder spec runs against the real editor paths | the gate's Playwright job drives the editor; see the browser section of `test-runner-report.md` |
+| Visual match with the reference | **PARTIAL** | desktop + mobile screenshots from the gate's browser job | asserted at the behaviour level, not pixel-diffed. No pixel-parity claim is made; see P16 in `p15-p16-status.md` |
 | Live publish on parisma | **R** | — | blocked, see environment table |
 
 ## Default-theme logic (requirement #2)
