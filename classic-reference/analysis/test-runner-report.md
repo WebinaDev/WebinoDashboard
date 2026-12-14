@@ -286,8 +286,72 @@ Nothing outside the job's own build output (`vendor`, `node_modules`, `.next`,
 with `CACHE_STORE=array` the same endpoints took 73–109s, which is what led to the
 fingerprint cache in the first place.
 
+## Final verified run — 49242817418, commit `293007b`
+
+Runner `webinodashboard-test-server`. Every number below is from this SHA and no
+other; the run's `headSha` was checked against the local HEAD before reading it.
+
+| Job | Result |
+| --- | --- |
+| Backend (phpunit, isolated sqlite) | ✓ — **918 passed, 174 failed (5876 assertions)** |
+| Frontend (typecheck, tests, build) | ✓ |
+| Backend (base vs branch full-suite diff) | ✓ — **0 regressions, 2 fixed** |
+| Browser (Playwright, desktop + mobile) | ✓ — **11 passed, 0 failed, 0 skipped** (37.6s) |
+
+The focused suites — the ones this work touches — are **43 passed, 0 failed,
+146 assertions**.
+
+The 174 backend failures are pre-existing and are not introduced by this branch:
+the base tree at `5f9176a4` has **57 failing classes**, this branch has **55**, and
+the diff reports **0 regressions**. The two it fixes are
+`SiteTypeDemoSeederTest` and `SiteTypeProfilesBlogTest`. Reporting the branch as
+"green" without that split would be misleading, so it is stated this way on
+purpose.
+
+### What made the browser job green (0 failures, 0 skips)
+
+Each of these was a real cause, never a weakened assertion:
+
+1. The storefront's server-side reads were being **rate limited**. ThrottleApiToken
+   exempts internal SSR traffic only when the request carries `X-Webino-Internal`
+   matching `WEBINO_INTERNAL_API_SECRET`; the gate never set it, so `/tenant`,
+   `/catalog` and `/pages/*` all answered 429 and the page rendered without its
+   header. The gate now generates one secret per run and gives it to the API
+   container, the build and the standalone server.
+2. The specs ran against **`next dev`**, which compiled every route per request: a
+   cold `/cart` took 26s and hydration lost the race. The job now builds and serves
+   the standalone production server: cold `/cart` **0.56s**.
+3. **Hydration mismatch** in the header: `history` was initialised from
+   `localStorage` during the first client render. It now starts empty and fills in
+   an effect.
+4. **No catalog categories existed** (`"categories": []`), so the mega menu honestly
+   rendered "no categories yet" and a spec requiring links could not pass. The
+   seeder creates a published parent and child category.
+5. Test bugs, fixed as bugs: `reachable()` waited for `.sf-shell, header` (either)
+   so it resolved before the header streamed; the driver probe used
+   `HTMLElement.onclick`, which React 19 never assigns, and its `.catch` swallowed
+   the result.
+6. The builder spec needed the product's real paths: a forced password change
+   (`password_must_change`), the origin allowlist for cookie-auth writes
+   (`CORS_ALLOWED_ORIGINS`), and one session per run instead of one per attempt
+   against `throttle:5,1`.
+
+**No `test.skip` remains** in `classic-storefront.spec.ts`. The previous skip only
+existed because the credentials never reached the browser container.
+
+### Gate integrity
+
+The gate was also verified to fail honestly while getting here: it reported the
+missing `simple` product state, the duplicated Composer step, the Playwright
+client/image mismatch (1.62.1 against a 1.65.1 image), and the missing browser-job
+`vendor/` — each as a distinct published comment rather than a silent pass. The
+workspace repair is non-destructive: uncommitted work is copied to quarantine, and
+only `vendor`, `node_modules`, `.next` and `.turbo` are removed, all of them the
+job's own build output. Its process cleanup matches on `/proc/<pid>/cwd`, so it
+stops only servers inside this workspace — verified with a decoy outside it.
+
 ## Outstanding
 
-* The final full pipeline run on the final SHA is in progress; its real counts
-  belong in the section above once observed, and results are never attributed to
-  a different SHA.
+Nothing on the acceptance list for this branch. The remaining backend failures are
+pre-existing and belong to a separate piece of work; this branch neither causes nor
+claims them.
