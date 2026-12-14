@@ -23,6 +23,20 @@ MAX_BODY = 60000
 MAX_TESTS = 300
 
 
+def failure_text(child) -> str:
+    """The failure message, wherever the reporter put it.
+
+    PHPUnit writes the message as the element's *text* and repeats a short form in
+    the `message` attribute; some reporters do the opposite. Reading only the
+    attribute is why every published reason read `[Type] ` with nothing after it —
+    the data was in the file the whole time. Prefer the text because it carries the
+    assertion detail, fall back to the attribute.
+    """
+    text = " ".join(" ".join(child.itertext()).split())
+    attr = " ".join((child.get("message") or "").split())
+    return (text or attr)[:300]
+
+
 def read_summary(path: str) -> str:
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -47,7 +61,7 @@ def collect(path: str) -> tuple[int, list[dict[str, str]]]:
                 "class": cls,
                 "name": case.get("name") or "?",
                 "kind": bad[0].get("type") or bad[0].tag,
-                "message": " ".join((bad[0].get("message") or "").split())[:220],
+                "message": failure_text(bad[0])[:220],
             }
         )
 

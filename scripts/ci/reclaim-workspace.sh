@@ -87,6 +87,28 @@ sudo -n rm -rf frontend/.next frontend/.turbo 2>/dev/null
 echo "disk before checkout:"
 df -h . 2>/dev/null | tail -1 || true
 
+# --- 1b. Reclaim disk when the runner is nearly full --------------------------
+# The runner filled to "No space left on device" and killed all four jobs at once at
+# 11:43 on 2026-12-14 — the checkout did not fail, the *runner log write* did, so
+# the gate lost the whole run rather than one step.
+#
+# Everything removed here is a build output this gate regenerates: the workspace's
+# own node_modules/.next/vendor (already dropped above), dangling docker images and
+# build cache left by the image-based jobs, and composer/npm caches under
+# $RUNNER_TEMP. No source file, no git object, and nothing outside the scope the
+# cleanup rule allows is touched. It only runs when free space is actually low, so
+# a healthy runner is left alone.
+AVAIL_KB=$(df -Pk . 2>/dev/null | awk 'NR==2 {print $4}')
+if [ -n "${AVAIL_KB:-}" ] && [ "$AVAIL_KB" -lt 5242880 ]; then   # < 5 GiB free
+  echo "low disk (${AVAIL_KB} KiB free) — reclaiming build output and dangling images"
+  docker image prune -f >/dev/null 2>&1 || true
+  docker builder prune -f --filter 'until=24h' >/dev/null 2>&1 || true
+  rm -rf "${RUNNER_TEMP:-/nonexistent}/composer-cache/." 2>/dev/null || true
+  rm -rf "${RUNNER_TEMP:-/nonexistent}/pw-client" 2>/dev/null || true
+  echo "disk after reclaim:"
+  df -h . 2>/dev/null | tail -1 || true
+fi
+
 # --- 2. Stale git state that blocks the checkout action ----------------------
 sudo -n rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null
 rm -f .git/index.lock .git/HEAD.lock .git/shallow.lock 2>/dev/null

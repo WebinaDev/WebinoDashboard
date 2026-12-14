@@ -37,6 +37,20 @@ import xml.etree.ElementTree as ET
 FAILURE_TAGS = {"failure", "error"}
 
 
+def failure_text(child) -> str:
+    """The failure message, wherever the reporter put it.
+
+    PHPUnit writes the message as the element's *text* and repeats a short form in
+    the `message` attribute; some reporters do the opposite. Reading only the
+    attribute is why every published reason read `[Type] ` with nothing after it —
+    the data was in the file the whole time. Prefer the text because it carries the
+    assertion detail, fall back to the attribute.
+    """
+    text = " ".join(" ".join(child.itertext()).split())
+    attr = " ".join((child.get("message") or "").split())
+    return (text or attr)[:300]
+
+
 def load(path: str) -> dict[str, dict[str, str]]:
     """Return {test-id: {"message": ..., "type": ...}} for every failing test."""
     root = ET.parse(path).getroot()
@@ -53,7 +67,7 @@ def load(path: str) -> dict[str, dict[str, str]]:
         # not part of identity because they move when unrelated code is inserted.
         failed[f"{cls}::{name}"] = {
             "type": (children[0].get("type") or "").strip(),
-            "message": " ".join((children[0].get("message") or "").split())[:300],
+            "message": failure_text(children[0]),
         }
 
     return failed
@@ -83,6 +97,11 @@ def diff(base: dict[str, dict[str, str]], branch: dict[str, dict[str, str]]) -> 
         "base_failing": len(base),
         "branch_failing": len(branch),
         "regressed": regressed,
+        # The failure messages of the regressed tests. Without them the comment says
+        # "this test regressed" and nothing about *how* — which is the first thing
+        # anyone needs to diagnose it. A flaky test is indistinguishable from a real
+        # break if all you are told is the test name.
+        "regressed_detail": {t: branch[t]["message"] for t in regressed},
         "fixed": fixed,
         "changed": changed,
         "unchanged": len(common) - len(changed),
@@ -100,7 +119,16 @@ def markdown(result: dict, base_total: int, branch_total: int) -> str:
         "",
         "### Regressed (fails on branch, not on base)",
         "```",
-        *(result["regressed"] or ["(none)"]),
+    ]
+    if result["regressed"]:
+        for test in result["regressed"]:
+            lines.append(test)
+            message = (result.get("regressed_detail") or {}).get(test, "")
+            if message:
+                lines.append(f"    {message}")
+    else:
+        lines.append("(none)")
+    lines += [
         "```",
         "",
         "### Fixed (fails on base, not on branch)",

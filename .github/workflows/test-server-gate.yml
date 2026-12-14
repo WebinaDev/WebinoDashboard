@@ -675,6 +675,24 @@ jobs:
           cat "$OUT"
           # Non-zero means regressions found, or the comparison was impossible.
           exit "$CMP"
+      # The base tree is a full second copy of backend/ (including vendor/) under
+      # $RUNNER_TEMP, and nothing used to remove it: the next run's `rm -rf` at the top
+      # of Materialise only cleared its own previous copy, so two suites' worth of
+      # vendor accumulated alongside the workspace's own. The runner disk reached 95%
+      # and then "No space left on device" killed the runner's own worker process at
+      # 11:43:39 on 2026-12-14 — all four jobs ended in that same second.
+      # Remove only what this job created.
+      - name: Remove the base tree (this job's own copy)
+        if: always()
+        run: |
+          set +e
+          echo "disk before: $(df -h . 2>/dev/null | tail -1)"
+          rm -rf "${BASE_TREE:-$RUNNER_TEMP/base}" 2>/dev/null
+          sudo -n rm -rf "${BASE_TREE:-$RUNNER_TEMP/base}" 2>/dev/null
+          rm -f "$RUNNER_TEMP"/base-junit.xml "$RUNNER_TEMP"/branch-junit.xml \
+                "$RUNNER_TEMP"/base-failed.txt "$RUNNER_TEMP"/branch-failed.txt 2>/dev/null
+          echo "disk after:  $(df -h . 2>/dev/null | tail -1)"
+
 
 
   # Item 5: real browser tests, desktop and mobile, against a live stack.
