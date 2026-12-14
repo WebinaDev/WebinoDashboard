@@ -9,22 +9,28 @@ import { getServerTranslations } from "@/lib/server-translations"
 
 export default async function SiteNotFound() {
   const theme = await activeThemeSlug()
+  // DocumentView provides its own runtime context with `value={runtime ?? {}}`,
+  // which shadows the layout's BuilderRuntimeProvider. A document rendered here
+  // without `runtime.themeSlug` makes widgets see an unthemed site: the
+  // `classic-not-found` widget then falls to the legacy 404 (`sfc-404`) instead
+  // of the «کلاسیک» reference document (`sc-notfound`) on a shop-classic site.
+  const runtime = { themeSlug: theme }
   if (theme === "shop-classic") {
     return (
-      <ThemeSlot kind="not_found" context={{ notFound: true }}>
-        <PublishedDocument document={shopClassicNotFoundPageDocument()} />
+      <ThemeSlot kind="not_found" context={{ notFound: true }} runtime={runtime}>
+        <PublishedDocument document={shopClassicNotFoundPageDocument()} runtime={runtime} />
       </ThemeSlot>
     )
   }
   if (isClassicStorefront(theme)) {
     return (
-      <ThemeSlot kind="not_found" context={{ notFound: true }}>
-        <PublishedDocument document={classicNotFoundDocument()} />
+      <ThemeSlot kind="not_found" context={{ notFound: true }} runtime={runtime}>
+        <PublishedDocument document={classicNotFoundDocument()} runtime={runtime} />
       </ThemeSlot>
     )
   }
   return (
-    <ThemeSlot kind="not_found" context={{ notFound: true }}>
+    <ThemeSlot kind="not_found" context={{ notFound: true }} runtime={runtime}>
       {await fallbackNotFound()}
     </ThemeSlot>
   )

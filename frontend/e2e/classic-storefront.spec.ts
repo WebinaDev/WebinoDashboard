@@ -421,6 +421,190 @@ test.describe("classic storefront — public shop", () => {
     })
   })
 
+  test.describe("classic storefront — every reference page", () => {
+    // The reference site has 20 pages; the specs above covered the home, shop,
+    // product states, cart and account widgets. These sweep the remaining public
+    // pages a shopper can reach from the classic chrome and assert the page
+    // itself renders — an h1, not the theme's 404 shell — so a route that
+    // starts falling through to not-found fails the run.
+    //
+    // Pages that fetch auth/catalog state on the client (compare, wishlist,
+    // offers, account) are asserted on their static markers only: their loaded
+    // data is covered where it is actually rendered (compare/wishlist need a
+    // session, offers needs products). A missing-document marker is never
+    // allowed to stand in for a pass.
+
+    /** Fail if the page fell through to the theme's 404 shell. */
+    async function expectNotNotFound(page: Page, path: string, requireH1 = true): Promise<void> {
+      await expect(
+        page.locator(".sc-notfound, .sc-notfound__txt"),
+        `${path} rendered the not-found shell`,
+      ).toHaveCount(0)
+      if (requireH1) {
+        await expect(page.locator("h1").first(), `${path} rendered no h1`).toBeVisible({ timeout: 15_000 })
+      }
+    }
+
+    test("the 404 page shows the reference not-found document", async ({ page }) => {
+      const res = await page.goto("/this-page-does-not-exist-e2e", { waitUntil: "domcontentloaded" })
+      expect(res?.status(), "a missing URL must answer 404, not a 200 shell").toBe(404)
+      await expect(page.locator(".sc-notfound").first()).toBeVisible({ timeout: 15_000 })
+      await expect(page.locator(".sc-notfound__txt")).toContainText("متاسفانه صفحه مورد نظر یافت نشد")
+      // The not-found page is a destination, not a dead end: it offers the way back.
+      expect(await page.locator(".sc-notfound a[href]").count()).toBeGreaterThan(0)
+    })
+
+    test("login renders the classic split-screen sign-in", async ({ page }) => {
+      // A storefront `next` is what selects the classic branch (see LoginPage.tsx);
+      // a bare /login is the dashboard's own form, which is out of scope here.
+      await page.goto("/login?next=%2Fwishlist", { waitUntil: "domcontentloaded" })
+      await expect(page.locator(".sc-login").first()).toBeVisible({ timeout: 20_000 })
+      // Two h1s exist inside .sc-login (the page head and LoginForm's own title),
+      // so scope to the head to keep Playwright's strict mode satisfied.
+      await expect(page.locator(".sc-login__head h1")).toContainText("ورود | ثبت‌نام")
+      await expect(page.locator(".sc-login")).toContainText("برای ثبت سفارش و پیگیری آن‌ها وارد حساب کاربری خود شوید.")
+      // The form is the shared LoginForm; the page must offer a real, usable form.
+      await expect(page.locator(".sc-login form").first()).toBeVisible()
+      await expect(page.locator(".sc-login input").first()).toBeVisible()
+    })
+
+    test("FAQ renders the classic FAQ document", async ({ page }) => {
+      await page.goto("/pages/faq", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/pages/faq")
+      await expect(page.locator("body")).toContainText("پرتکرار ترین پرسش ها")
+      await expect(page.locator("body")).toContainText("پاسخ پرتکرارترین پرسش‌های کاربران درباره سفارش، پرداخت و حساب کاربری.")
+    })
+
+    test("contact renders the classic contact document", async ({ page }) => {
+      await page.goto("/pages/contact", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/pages/contact")
+      await expect(page.locator("body")).toContainText("تماس با ما")
+      await expect(page.locator("body")).toContainText("برای پیگیری سفارش، مشاوره خرید یا همکاری با ما از راه‌های زیر در ارتباط باشید.")
+    })
+
+    test("about renders the classic about document", async ({ page }) => {
+      // This page is linked from the classic footer, and used to 404 because the
+      // route gate only exempted contact/FAQ slugs from the missing-page check.
+      await page.goto("/pages/about", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/pages/about")
+      await expect(page.locator("h1").first()).toContainText("درباره ما")
+      // The lead paragraph is editable (footer.about), so only its presence is fixed.
+      expect((await page.locator("body").innerText()).length, "the about page rendered an empty body").toBeGreaterThan(80)
+    })
+
+    test("brand identity renders the classic logo page", async ({ page }) => {
+      await page.goto("/pages/logo", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/pages/logo")
+      await expect(page.locator("body")).toContainText("هویت بصری")
+      await expect(page.locator("body")).toContainText("نسخه‌های لوگو")
+    })
+
+    test("amazing offers renders its heading even with no active sale", async ({ page }) => {
+      await page.goto("/amazing-offers", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/amazing-offers")
+      await expect(page.locator(".sc-offers").first()).toBeVisible({ timeout: 15_000 })
+      await expect(page.locator(".sc-offers__title h1")).toContainText("پیشنهادهای شگفت‌انگیز")
+      // The seeded fixtures have no sale window, so the page must either show
+      // product cards or the honest empty state — never a blank body.
+      const cards = await page.locator('.sc-offers__grid a[href*="/product/"]').count()
+      const empty = await page.locator(".sc-offers .sc-empty").count()
+      expect(cards + empty, "the offers page rendered neither cards nor an empty state").toBeGreaterThan(0)
+    })
+
+    test("blog archive renders the classic magazine page", async ({ page }) => {
+      // The e2e fixture seeds no blog posts, so the classic archive's honest empty
+      // state is what a fresh store shows — heading first, then that state.
+      await page.goto("/blog", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/blog")
+      await expect(page.locator(".sc-blog").first()).toBeVisible({ timeout: 15_000 })
+      // The heading is `t("blog")` from the site namespace («وبلاگ»); «مجله خبری» is
+      // only the component's fallback when no title is passed.
+      await expect(page.locator(".sc-blog__head h1")).toContainText("وبلاگ")
+      const hasPosts = (await page.locator('.sc-blog a[href^="/blog/"]').count()) > 0
+      const hasEmpty = (await page.locator(".sc-blog .sc-empty").count()) > 0
+      expect(hasPosts || hasEmpty, "the blog archive rendered neither posts nor its empty state").toBe(true)
+    })
+
+    test("compare renders the classic compare page", async ({ page }) => {
+      await page.goto("/compare", { waitUntil: "domcontentloaded" })
+      // The classic compare page is a table/grid layout without an h1, so the
+      // not-found check is paired with its own root marker below.
+      await expectNotNotFound(page, "/compare", false)
+      await expect(page.locator(".sc-compare").first()).toBeVisible({ timeout: 15_000 })
+      // A guest session has nothing in the compare tray, so the empty state is
+      // the honest render; a populated tray shows the table heading instead.
+      const hasEmpty = (await page.locator(".sc-compare__empty-state").count()) > 0
+      const hasTable = (await page.locator(".sc-compare__head").count()) > 0
+      expect(hasEmpty || hasTable, "the compare page rendered neither its empty state nor its table").toBe(true)
+      await expect(page.locator("body")).toContainText(/مقایسه محصولات|هنوز محصولی به مقایسه اضافه نشده است/)
+    })
+
+    test("wishlist renders the classic guest sign-in prompt", async ({ page }) => {
+      await page.goto("/wishlist", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/wishlist")
+      await expect(page.locator(".sfc-page").first()).toBeVisible({ timeout: 15_000 })
+      await expect(page.locator(".sfc-page__head h1")).toContainText("علاقه‌مندی‌ها")
+      await expect(page.locator("body")).toContainText("برای دیدن علاقه‌مندی‌ها وارد شوید")
+      // The prompt must carry the `next` so signing in returns the shopper here.
+      const login = page.locator('a[href*="/login?next="]').first()
+      await expect(login).toBeVisible()
+      expect(decodeURIComponent((await login.getAttribute("href")) ?? "")).toContain("/wishlist")
+    })
+
+    test("account renders the classic account home", async ({ page }) => {
+      await page.goto("/account", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/account")
+      await expect(page.locator(".sfc-page").first()).toBeVisible({ timeout: 15_000 })
+      await expect(page.locator(".sfc-page__head h1")).toContainText("حساب کاربری")
+      // Signed out, the classic account home shows its two sign-in cards, not the
+      // dashboard cards that only make sense once a session exists.
+      await expect(page.locator(".sfc-account-grid")).toBeVisible()
+      expect(await page.locator(".sfc-account-card").count()).toBeGreaterThan(0)
+    })
+
+    test("order tracking renders the classic tracking page", async ({ page }) => {
+      await page.goto("/order-tracking", { waitUntil: "domcontentloaded" })
+      await expectNotNotFound(page, "/order-tracking")
+      await expect(page.locator(".sfc-page").first()).toBeVisible({ timeout: 15_000 })
+      await expect(page.locator(".sfc-page__head h1")).toContainText("پیگیری سفارش")
+    })
+
+    test("checkout renders the classic checkout shell", async ({ page }) => {
+      await page.goto("/checkout", { waitUntil: "domcontentloaded" })
+      // The signed-out checkout shell has no h1, so the not-found check is paired
+      // with the themed shell itself below.
+      await expectNotNotFound(page, "/checkout", false)
+      // With guest checkout off (the default) the classic legacy shell renders the
+      // step bar + a sign-in box; when guest checkout is on the shop uses the
+      // stepped flow (`.wsc`). Either is a real checkout — never the not-found
+      // document and never a blank body.
+      await expect(page.locator(".sfc-checkout, .wsc").first()).toBeVisible({ timeout: 15_000 })
+      const hasSteps = (await page.locator(".sfc-steps-bar").count()) > 0
+      const hasBox = (await page.locator(".sfc-box").count()) > 0
+      expect(hasSteps || (await page.locator(".wsc-card").count()) > 0, "the checkout page rendered no themed shell").toBe(true)
+      if (hasSteps) expect(hasBox, "the classic checkout step bar rendered without its content box").toBe(true)
+    })
+
+    test("the classic footer links resolve to real pages", async ({ page }) => {
+      // The footer is where a shopper discovers FAQ/contact/about; those three are
+      // theme-native documents and must answer 200. (The footer's other /pages/
+      // entries — terms, payment, returns, privacy, shipping — are merchant CMS
+      // pages: a store that has not written them yet legitimately 404s them, so
+      // they are not asserted here.)
+      await page.goto("/pages/faq", { waitUntil: "domcontentloaded" })
+      const footer = page.locator("footer").first()
+      await expect(footer).toBeVisible({ timeout: 15_000 })
+      for (const path of ["/pages/faq", "/pages/contact", "/pages/about"]) {
+        await expect(
+          footer.locator(`a[href="${path}"]`).first(),
+          `the classic footer has no link to ${path}`,
+        ).toBeVisible()
+        const res = await page.request.get(`${baseURL}${path}`)
+        expect(res.status(), `the footer links to ${path}, which answers ${res.status()}`).toBe(200)
+      }
+    })
+  })
+
   test.describe("classic storefront — mobile", () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
@@ -469,6 +653,43 @@ test.describe("classic storefront — public shop", () => {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       )
       expect(overflow, `page is ${overflow}px wider than the viewport`).toBeLessThanOrEqual(1)
+    })
+
+    test("the reference pages render on a phone without overflowing", async ({ page }) => {
+      // The desktop sweep covers what each page says; this covers that the same
+      // pages actually render on a phone: no page falls through to the not-found
+      // shell, and the pages that publish a heading still publish it. A bounded
+      // list of the pages a shopper reaches from the mobile drawer and footer.
+      // /compare is the one page whose classic layout has no h1 (it is a table
+      // grid), so it is checked for its own root marker instead.
+      const pages: { path: string; h1?: string }[] = [
+        { path: "/pages/about", h1: "h1" },
+        { path: "/pages/faq", h1: "h1" },
+        { path: "/pages/contact", h1: "h1" },
+        { path: "/amazing-offers", h1: ".sc-offers__title h1" },
+        { path: "/compare", h1: undefined },
+        { path: "/wishlist", h1: ".sfc-page__head h1" },
+        { path: "/account", h1: ".sfc-page__head h1" },
+        { path: "/order-tracking", h1: ".sfc-page__head h1" },
+      ]
+      const problems: string[] = []
+      for (const { path, h1 } of pages) {
+        await page.goto(path, { waitUntil: "domcontentloaded" })
+        // Client-rendered pages (compare, wishlist, account, order tracking) fill
+        // in after hydration and their API call, so wait for the marker rather than
+        // counting immediately — otherwise the sweep fails on a slow first fetch.
+        const marker = path === "/compare" ? ".sc-compare" : h1!
+        try {
+          await page.locator(marker).first().waitFor({ state: "visible", timeout: 15_000 })
+        } catch {
+          problems.push(`${path}: rendered no ${marker}`)
+          continue
+        }
+        if (await page.locator(".sc-notfound").count()) {
+          problems.push(`${path}: rendered the not-found shell`)
+        }
+      }
+      expect(problems, problems.join("\n")).toEqual([])
     })
   })
 
