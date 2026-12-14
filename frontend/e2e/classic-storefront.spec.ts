@@ -88,6 +88,21 @@ function expectNoBrowserProblems(problems: string[]): void {
   expect(fatal, `the browser reported failures:\n${fatal.join("\n")}`).toEqual([])
 }
 
+/**
+ * The amount rendered in a price element, as a plain number.
+ *
+ * The storefront formats prices with Persian digits and Persian separators
+ * (`۱٬۷۵۰٬۰۰۰ ریال`), so the string cannot be Number()'d — but the digits are
+ * unambiguous once mapped, and the separators are not part of the value.
+ */
+function amountOf(text: string): number {
+  const latin = text
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[^0-9]/g, "")
+  return latin ? Number(latin) : Number.NaN
+}
+
 test.describe("classic storefront — public shop", () => {
   let problems: string[] = []
 
@@ -334,26 +349,71 @@ test.describe("classic storefront — public shop", () => {
       const enabled = group.locator("button:not([disabled])")
       expect(await enabled.count(), "every variant option is disabled").toBeGreaterThan(1)
 
-      // Prices are formatted with Persian digits, so compare the rendered text
-      // before/after rather than trying to parse a number back out of it.
-      const priceNode = page.locator(".sc-pdp__price, .sc-pdp__buy").first()
-      const before = (await priceNode.innerText()).trim()
+      // The price element the shopper reads. `.sc-pdp__price-now` is the current
+      // price; `.sc-pdp__price` also contains the struck-through previous price and
+      // the discount badge, so parsing the wrapper would mix three numbers.
+      const priceNode = page.locator(".sc-pdp__price-now").first()
+      await expect(priceNode, "the variable product rendered no price node").toBeVisible()
+      const beforeText = (await priceNode.innerText()).trim()
+      const before = amountOf(beforeText)
+
+      // The chooser preselects the first in-stock variant (`useVariantSelection`
+      // finds the first `inStock`), which is the first entry of `buyable` — the same
+      // order the API returns. Pinning that is what makes the delta measurable: if
+      // the default selection were a different variant, the delta below would be
+      // computed against the wrong baseline.
+      const preselected = buyable[0]
+      expect(
+        before,
+        `the displayed price (${beforeText}) is not the preselected variant's price (${preselected.price_minor})`,
+      ).toBe(Number(preselected.price_minor))
 
       // Click the option belonging to a purchasable variant priced differently from the
       // preselected one. Picking "any enabled option" was wrong: the first chip is the
       // cheapest variant, which *is* the preselected one, so clicking it leaves the
       // price unchanged and the test would fail on a perfectly good chooser. The name
       // comes from the API, so the option clicked is the one whose price we know.
-      const preselected = buyable[0]
       const targetRows = buyable.filter((v) => Number(v.price_minor) !== Number(preselected.price_minor))
       expect(targetRows.length, "no purchasable variant is priced differently from the preselected one").toBeGreaterThan(0)
-      const wanted = String(targetRows[0].attribute_values?.[0]?.term_name ?? "")
+      const targetRow = targetRows[0]
+      const wanted = String(targetRow.attribute_values?.[0]?.term_name ?? "")
       expect(wanted, "the variant to click has no option value to address it by").not.toBe("")
 
       const target = group.locator("button:not([disabled])").filter({ hasText: wanted }).first()
       await expect(target, `the chooser has no enabled option labelled «${wanted}»`).toBeVisible()
       await target.click()
-      await expect(priceNode).not.toHaveText(before, { timeout: 5_000 })
+
+      // The displayed price must move by exactly the chosen option's delta — not
+      // merely "change". A chooser that always shows the same price, or adds a wrong
+      // amount, would pass a not.toHaveText() check; comparing the arithmetic is what
+      // proves the price follows the selection.
+      const delta = Number(targetRow.price_minor) - Number(preselected.price_minor)
+      await expect
+        .poll(async () => amountOf((await priceNode.innerText()).trim()), {
+          timeout: 5_000,
+          message: `the displayed price did not move by the chosen option's delta (${delta})`,
+        })
+        .toBe(before + delta)
+      const afterText = (await priceNode.innerText()).trim()
+      expect(amountOf(afterText) - before, "the displayed delta is not the option's delta").toBe(delta)
+
+      // Adding the selected variant to the cart must carry the same price: the
+      // confirmation modal prints the chosen variant's line total. For a guest the
+      // server call 401s and the storefront falls back to the local cart, which is a
+      // real path (the modal still opens with the correct amount).
+      const addButton = page.locator(".sc-pdp__buy button.sc-pdp__cta").first()
+      await expect(addButton).toBeVisible()
+      await addButton.click()
+      const modal = page.locator(".sfc-atc-modal").first()
+      await expect(modal, "adding the selected variant opened no confirmation").toBeVisible({ timeout: 10_000 })
+      const modalPrice = (await modal.locator(".sfc-atc-modal__price").first().innerText()).trim()
+      expect(
+        amountOf(modalPrice),
+        `the cart modal shows ${modalPrice} instead of the chosen variant's price (${targetRow.price_minor})`,
+      ).toBe(Number(targetRow.price_minor))
+      // Close it so the rest of the assertions see the page, not the dialog.
+      await modal.locator(".sfc-atc-modal__close, .sfc-atc-modal__btn--ghost").first().click()
+      await expect(modal).toBeHidden()
 
       // The sold-out option must be rendered but not selectable: the fixture ships
       // one on purpose and hiding it would misrepresent what is for sale.
