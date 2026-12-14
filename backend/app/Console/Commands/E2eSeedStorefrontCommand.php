@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Kernel\TenantActivationService;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Tenant;
 use App\Support\E2e\E2eDatabaseGuard;
 use Illuminate\Console\Command;
@@ -183,7 +184,7 @@ class E2eSeedStorefrontCommand extends Command
             ->values()
             ->all();
 
-        $required = ['simple', 'unavailable', 'call', 'external'];
+        $required = ['simple', 'unavailable', 'call', 'external', 'free', 'variable'];
         $missing = array_values(array_diff($required, $states));
 
         $this->line('product states present: '.implode(', ', $states));
@@ -270,6 +271,11 @@ class E2eSeedStorefrontCommand extends Command
             ['slug' => 'e2e-state-free', 'name' => 'نمونهٔ رایگان', 'type' => 'simple', 'price' => 0, 'attrs' => []],
             // In a category, so the mega menu has a real link to the catalog.
             ['slug' => 'e2e-state-simple', 'name' => 'نمونهٔ عادی', 'type' => 'simple', 'price' => 900000, 'attrs' => ['category_id' => $child->id]],
+            // A variable product with two real priced variants. The storefront spec
+            // clicks an option and asserts the price changes, so the variants must
+            // differ in price — two variants at the same price would let a dead
+            // chooser pass.
+            ['slug' => 'e2e-state-variable', 'name' => 'نمونهٔ چندگزینه‌ای', 'type' => 'variable', 'price' => 1000000, 'attrs' => ['category_id' => $child->id]],
         ];
 
         foreach ($fixtures as $fixture) {
@@ -288,5 +294,66 @@ class E2eSeedStorefrontCommand extends Command
             );
             $this->line("fixture {$fixture['slug']} ({$fixture['type']})");
         }
+
+        $this->seedVariantFixture($tenant, $child);
+    }
+
+    /**
+     * Variants for the `e2e-state-variable` product. Written separately because a
+     * product row alone cannot express a variable product — the state is derived from
+     * the presence of variants, so seeding the parent without them would leave the
+     * product reporting `simple` and the browser spec unable to find a variable one.
+     */
+    private function seedVariantFixture(Tenant $tenant, Category $category): void
+    {
+        $product = Product::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('slug', 'e2e-state-variable')
+            ->first();
+
+        if ($product === null) {
+            return;
+        }
+
+        // Distinct prices, distinct stock: one variant is sold out so the chooser has
+        // a disabled option to render, which is the honest behaviour the reference
+        // storefront shows and the spec tolerates.
+        // Two purchasable variants at different prices so the spec can click one and
+        // see the price change, plus one sold out so the chooser has an honestly
+        // disabled option. The picker preselects the first variant, so the second must
+        // be in stock — otherwise the spec's click has nothing enabled to hit.
+        $variants = [
+            ['name' => 'سایز کوچک', 'sku' => 'E2E-VAR-S', 'price_minor' => 1000000, 'stock' => 5, 'sort' => 1],
+            ['name' => 'سایز بزرگ', 'sku' => 'E2E-VAR-L', 'price_minor' => 1750000, 'stock' => 3, 'sort' => 2],
+            ['name' => 'سایز ویژه', 'sku' => 'E2E-VAR-XL', 'price_minor' => 2400000, 'stock' => 0, 'sort' => 3],
+        ];
+
+        foreach ($variants as $row) {
+            ProductVariant::query()->updateOrCreate(
+                ['tenant_id' => $tenant->id, 'product_id' => $product->id, 'sku' => $row['sku']],
+                [
+                    'name' => $row['name'],
+                    'price_minor' => $row['price_minor'],
+                    'stock' => $row['stock'],
+                    'stock_status' => $row['stock'] > 0 ? 'instock' : 'outofstock',
+                    'manage_stock' => true,
+                    // `attribute_values` is a *list* of axis rows, not a name=>value map:
+                    // PublicCatalogController::withSwatches() indexes each row as an array
+                    // and reads `term_id`, so a map would raise a TypeError there. Shape
+                    // matches what ProductVariantController::generate() stores.
+                    'attribute_values' => [
+                        [
+                            'attribute_id' => null,
+                            'attribute_name' => 'سایز',
+                            'term_id' => null,
+                            'term_name' => $row['name'],
+                        ],
+                    ],
+                    'sort_order' => $row['sort'],
+                ]
+            );
+        }
+
+        $this->line('variant fixtures for '.$product->slug.': '.count($variants));
     }
 }

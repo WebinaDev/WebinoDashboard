@@ -225,6 +225,15 @@ test.describe("classic storefront — public shop", () => {
       { state: "unavailable", label: "out of stock", expect: /ناموجود|اتمام|موجود نیست/i },
       { state: "call", label: "price on call", expect: /تماس|استعلام/i },
       { state: "external", label: "external", expect: /خرید از|فروشگاه دیگر|مشاهده در/i },
+      // These three were never browser-checked: the API contract test covers the
+      // derivation, but nothing proved the page tells a shopper the right thing.
+      // A priced product must show its price, a free one must say free (not "0"), and
+      // a variable one must offer its variants rather than a single buy button.
+      // The thousands separator is U+066C (٬) and the decimal one U+066B (٫); both are
+      // listed so a change of separator cannot make this pass on a bare number.
+      { state: "simple", label: "priced", expect: /[۰-۹\d][۰-۹\d,٬٫.]*\s*(تومان|ریال)/ },
+      { state: "free", label: "free", expect: /رایگان/i },
+
     ]
 
     // The catalog is fetched once for the whole describe block. Requesting it per
@@ -273,6 +282,83 @@ test.describe("classic storefront — public shop", () => {
         await expect(page.locator("body")).toContainText(pattern)
       })
     }
+
+    // A variable product is checked by interaction, not by body text: the reference
+    // page offers real choices and the price must follow the chosen variant. Body-text
+    // matching would pass on a page that merely prints the word «مدل» while the chips
+    // are dead, which is exactly the regression this test exists to catch.
+    test("a variable product offers real choices and its price follows the selection", async ({ page }) => {
+      await reachable(page)
+
+      const match = catalog.find((p) => String(p.product_state ?? "") === "variable")
+      expect(
+        match,
+        "the seeded catalog has no product in the «variable» state — the seeder must provide one, otherwise this behaviour is untested",
+      ).toBeTruthy()
+
+      // The public catalog serialises the variant *models*, not the storefront's
+      // mapped shape — so the fields here are the API's (`price_minor`,
+      // `stock_status`, `attribute_values` with `term_name`). Reading `price`/`inStock`
+      // here would find nothing and quietly turn this test into a no-op.
+      type Variant = {
+        price_minor?: number
+        stock_status?: string
+        stock?: number | null
+        manage_stock?: boolean
+        attribute_values?: { term_name?: string; attribute_name?: string }[]
+      }
+      const variants = ((match as { variants?: Variant[] }).variants ?? []) as Variant[]
+      expect(variants.length, "a variable product must ship at least two variants").toBeGreaterThan(1)
+
+      const inStock = (v: Variant) => v.stock_status !== "outofstock" && (v.stock == null || Number(v.stock) > 0 || v.manage_stock === false)
+      const buyable = variants.filter(inStock)
+      expect(buyable.length, "the variable fixture has fewer than two purchasable variants").toBeGreaterThan(1)
+      expect(
+        new Set(buyable.map((v) => Number(v.price_minor))).size,
+        "the purchasable variants share one price, so a dead chooser could pass this test",
+      ).toBeGreaterThan(1)
+
+      await page.goto(`/product/${match!.slug}`, { waitUntil: "domcontentloaded" })
+
+      // The option group must be rendered — a variable product without a chooser
+      // leaves the shopper with no way to pick what they are buying.
+      const group = page.locator(".sc-pdp__variants")
+      await expect(group).toBeVisible()
+
+      const chips = group.locator("button")
+      const count = await chips.count()
+      expect(count, "the variant chooser rendered no selectable options").toBeGreaterThan(1)
+
+      // At least one option must be enabled — a chooser whose every option is
+      // disabled is a dead end for the shopper, not a feature.
+      const enabled = group.locator("button:not([disabled])")
+      expect(await enabled.count(), "every variant option is disabled").toBeGreaterThan(1)
+
+      // Prices are formatted with Persian digits, so compare the rendered text
+      // before/after rather than trying to parse a number back out of it.
+      const priceNode = page.locator(".sc-pdp__price, .sc-pdp__buy").first()
+      const before = (await priceNode.innerText()).trim()
+
+      // Click the option belonging to a purchasable variant priced differently from the
+      // preselected one. Picking "any enabled option" was wrong: the first chip is the
+      // cheapest variant, which *is* the preselected one, so clicking it leaves the
+      // price unchanged and the test would fail on a perfectly good chooser. The name
+      // comes from the API, so the option clicked is the one whose price we know.
+      const preselected = buyable[0]
+      const targetRows = buyable.filter((v) => Number(v.price_minor) !== Number(preselected.price_minor))
+      expect(targetRows.length, "no purchasable variant is priced differently from the preselected one").toBeGreaterThan(0)
+      const wanted = String(targetRows[0].attribute_values?.[0]?.term_name ?? "")
+      expect(wanted, "the variant to click has no option value to address it by").not.toBe("")
+
+      const target = group.locator("button:not([disabled])").filter({ hasText: wanted }).first()
+      await expect(target, `the chooser has no enabled option labelled «${wanted}»`).toBeVisible()
+      await target.click()
+      await expect(priceNode).not.toHaveText(before, { timeout: 5_000 })
+
+      // The sold-out option must be rendered but not selectable: the fixture ships
+      // one on purpose and hiding it would misrepresent what is for sale.
+      expect(await group.locator("button[disabled]").count(), "the sold-out variant is not rendered as disabled").toBeGreaterThan(0)
+    })
   })
 
   test.describe("classic storefront — mobile", () => {
