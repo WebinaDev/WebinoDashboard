@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import type { ShopProduct, ShopProductType, ShopVariant } from "@/builder/catalog"
 import { resolveProductState, toneClass } from "@/builder/catalog"
@@ -12,6 +12,7 @@ import { CartAddedModal, type CartAddedPayload } from "@/builder/storefront/cart
 import { useProductSeed } from "@/builder/storefront/product-seed"
 import { quietApi } from "@/builder/storefront/session"
 import { useCatalog } from "@/builder/storefront/use-catalog"
+import { ClassicProductRail } from "../home/product-card"
 import { useVariantSelection, variantAxes } from "@/builder/storefront/variant-picker"
 
 import { useShopClassicSettings } from "../../lib/settings-client"
@@ -297,8 +298,32 @@ function NotifyForm({ slug, productName }: { slug: string; productName: string }
 
 /* ------------------------------------------------------------------ tabs */
 
-function Tabs({ product, showSpec, showFaq }: { product: ShopProduct; showSpec: boolean; showFaq: boolean }) {
+function Tabs({
+  product,
+  showSpec,
+  showFaq,
+  descriptionLimit = 0,
+}: {
+  product: ShopProduct
+  showSpec: boolean
+  showFaq: boolean
+  /** Character count before the description is collapsed; 0 = never collapse. */
+  descriptionLimit?: number
+}) {
   const [tab, setTab] = useState<"desc" | "spec" | "reviews" | "faq">("desc")
+  const [descOpen, setDescOpen] = useState(false)
+  // The reference collapses a long description behind a «مشاهده بیشتر» control, and the
+  // number of characters is a theme setting. Counting the rendered *text* rather than
+  // the HTML is what makes the limit comparable to what the shopper sees; a limit of 0
+  // means the merchant turned the clamp off.
+  const descText = useMemo(() => String(product.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), [product.description])
+  const descClamped = descriptionLimit > 0 && descText.length > descriptionLimit
+  const descHtml = useMemo(() => {
+    if (!descClamped || descOpen) return product.description
+    // Truncate on the text and show it as text: slicing HTML mid-tag would emit
+    // unbalanced markup, which is how a description used to break the whole panel.
+    return `<p>${descText.slice(0, descriptionLimit).replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c] as string))}…</p>`
+  }, [descClamped, descOpen, product.description, descText, descriptionLimit])
   const tabs = [
     { id: "desc" as const, label: "نقد و بررسی" },
     ...(showSpec ? [{ id: "spec" as const, label: "توضیحات تکمیلی" }] : []),
@@ -324,7 +349,19 @@ function Tabs({ product, showSpec, showFaq }: { product: ShopProduct; showSpec: 
       <div className="sc-pdp__panel" role="tabpanel">
         {tab === "desc" ? (
           product.description ? (
-            <div className="sc-pdp__rich" dangerouslySetInnerHTML={{ __html: product.description }} />
+            <>
+              <div className="sc-pdp__rich" dangerouslySetInnerHTML={{ __html: descHtml }} />
+              {descClamped ? (
+                <button
+                  type="button"
+                  className="sc-pdp__readmore"
+                  aria-expanded={descOpen}
+                  onClick={() => setDescOpen((v) => !v)}
+                >
+                  {descOpen ? "بستن" : "مشاهده بیشتر"}
+                </button>
+              ) : null}
+            </>
           ) : (
             <p className="sc-pdp__empty-note">توضیحی برای این کالا ثبت نشده است.</p>
           )
@@ -363,6 +400,67 @@ function Tabs({ product, showSpec, showFaq }: { product: ShopProduct; showSpec: 
           )
         ) : null}
       </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------ price chart */
+
+type PricePoint = { price_minor?: number; sale_price_minor?: number | null; recorded_at?: string }
+
+/**
+ * Price history sparkline (setting `commerce.pdp_price_chart`).
+ *
+ * Reads `/catalog/items/:slug/price-history`, which returns up to 90 real rows. With
+ * fewer than two points there is no line to draw and nothing honest to say about the
+ * trend, so the block stays hidden rather than showing a flat line — a one-point chart
+ * reads as "the price never changed", which is a claim the data does not support.
+ */
+function PriceChart({ slug }: { slug: string }) {
+  const [points, setPoints] = useState<PricePoint[] | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    void quietApi<{ data?: { points?: PricePoint[] } }>(`/api/v1/public/catalog/items/${encodeURIComponent(slug)}/price-history`).then((res) => {
+      if (!alive) return
+      const rows = res.data?.data?.points
+      setPoints(Array.isArray(rows) ? rows : [])
+    })
+    return () => {
+      alive = false
+    }
+  }, [slug])
+
+  if (!points || points.length < 2) return null
+
+  const values = points
+    .map((row) => Number(row.sale_price_minor ?? row.price_minor ?? 0))
+    .filter((n) => n > 0)
+    .reverse() // the API returns newest first; a chart reads left to right in time
+  if (values.length < 2) return null
+
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min || 1
+  const width = 240
+  const height = 56
+  const path = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * width
+      const y = height - ((v - min) / span) * (height - 4) - 2
+      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`
+    })
+    .join(" ")
+
+  const dropped = values[values.length - 1] < values[0]
+
+  return (
+    <div className="sc-pdp__chart" role="img" aria-label={`نمودار تغییر قیمت در ${values.length} نقطه`}>
+      <span className="sc-pdp__chart-title">روند قیمت</span>
+      <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none" aria-hidden="true">
+        <path d={path} fill="none" stroke={dropped ? "#1f9d55" : "#e0574f"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span className="sc-pdp__chart-note">{dropped ? "کاهش نسبت به اولین ثبت" : "افزایش نسبت به اولین ثبت"}</span>
     </div>
   )
 }
@@ -406,6 +504,26 @@ export function ClassicProductPage({ slug }: { slug?: string }) {
   const stockLeft = variant ? variant.stock : product.stock
   const thumbsLayout: "side" | "bottom" = commerce.pdp_gallery_thumbs_layout === "bottom" ? "bottom" : "side"
   const description = product.description || product.shortDescription || ""
+
+  // Related block. Three settings decide what it says:
+  //   pdp_upsell_carousel — show the row at all (the reference always showed one)
+  //   pdp_sold_out_related — on an unavailable product, offer what *is* buyable instead
+  //                          of dead links, which is why the reference allows it
+  // The rows come from the same catalog the page already fetched, so no extra request.
+  const related = catalog.products.filter((item) => item.slug !== product.slug)
+  const relatedRows = unavailable && !commerce.pdp_sold_out_related ? [] : related
+  const relatedTitle = unavailable ? "محصولات موجود" : "محصولات مرتبط"
+
+  // Both ends of the shipping window are settings; printing only the max hid the fact
+  // that an order can arrive sooner, and printing the same number twice
+  // («۲ تا ۲ روز») reads like a bug. One number when the window has no width.
+  function shippingText(): string {
+    const min = Math.max(0, Number(commerce.pdp_shipping_min_days ?? 0) || 0)
+    const max = Math.max(0, Number(commerce.pdp_shipping_max_days ?? 4) || 0)
+    if (min > 0 && max > 0 && min !== max) return `ارسال بین ${fa(min)} تا ${fa(max)} روز آینده`
+    if (max > 0) return `ارسال تا ${fa(max)} روز آینده`
+    return "ارسال به سراسر کشور"
+  }
 
   async function addToCart() {
     if (!product || busy) return
@@ -492,6 +610,13 @@ export function ClassicProductPage({ slug }: { slug?: string }) {
           <div className="sc-pdp__labels">
             <span className="sc-pdp__label">{TYPE_LABELS[type]}</span>
             {product.isNew ? <span className="sc-pdp__label sc-pdp__label--new">جدید</span> : null}
+            {/* The reference shows a «پرفروش»/«محبوب» ribbon on busy products; the
+                setting is a switch, so it is shown only when the merchant turned it on
+                AND this product is actually the hottest one in view — a ribbon on every
+                product would be decoration, not information. */}
+            {commerce.pdp_marketing_busy && product.isFeatured ? (
+              <span className="sc-pdp__label sc-pdp__label--hot">پرفروش</span>
+            ) : null}
           </div>
 
           <h1 className="sc-pdp__title">{product.name}</h1>
@@ -560,11 +685,12 @@ export function ClassicProductPage({ slug }: { slug?: string }) {
               </li>
               <li>
                 <IconTruck size={15} />
-                {commerce.shipping_text || `ارسال تا ${fa(commerce.pdp_shipping_max_days ?? 4)} روز آینده`}
+                {commerce.shipping_text || shippingText()}
               </li>
             </ul>
 
             {commerce.pdp_notice_content ? <p className="sc-pdp__notice">{commerce.pdp_notice_content}</p> : null}
+            {commerce.pdp_price_chart && product.slug ? <PriceChart slug={product.slug} /> : null}
           </div>
 
           {/* installment box (reference `installment-purchase`) */}
@@ -572,6 +698,10 @@ export function ClassicProductPage({ slug }: { slug?: string }) {
             <div className="sc-pdp__installment">
               <span className="sc-pdp__installment-title">{commerce.pdp_partpay_title || "خرید قسطی"}</span>
               <p>{commerce.pdp_partpay_text || "این کالا را می‌توانید با اقساط ماهانه خریداری کنید."}</p>
+              {commerce.pdp_partpay_image ? (
+                // eslint-disable-next-line @next/next/no-img-element -- merchant-supplied, any host
+                <img className="sc-pdp__installment-art" src={commerce.pdp_partpay_image} alt={commerce.pdp_partpay_title || "خرید قسطی"} loading="lazy" />
+              ) : null}
               {commerce.pdp_partpay_link ? (
                 <a href={commerce.pdp_partpay_link} rel="nofollow noopener" target="_blank">
                   جزئیات خرید قسطی
@@ -584,8 +714,19 @@ export function ClassicProductPage({ slug }: { slug?: string }) {
 
       {/* tabs */}
       <div className="sc-container" id="sc-pdp-tabs">
-        <Tabs product={product} showSpec={commerce.product_spec_tab !== false} showFaq={commerce.product_faq_tab !== false} />
+        <Tabs
+          product={product}
+          showSpec={commerce.product_spec_tab !== false}
+          showFaq={commerce.product_faq_tab !== false}
+          descriptionLimit={Math.max(0, Number(commerce.pdp_description_limit ?? 0) || 0)}
+        />
       </div>
+
+      {commerce.pdp_upsell_carousel !== false && relatedRows.length ? (
+        <div className="sc-container">
+          <ClassicProductRail title={relatedTitle} products={relatedRows.slice(0, 10)} />
+        </div>
+      ) : null}
 
       {/* sticky mobile bar */}
       {!unavailable ? (

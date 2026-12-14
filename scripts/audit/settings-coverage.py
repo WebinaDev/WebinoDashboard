@@ -187,7 +187,31 @@ def main() -> int:
     # A `@deprecated` key is not a control gap: the code says it is not meant to be
     # edited. Detect the tag rather than listing keys here, or the list goes stale the
     # next time something is deprecated.
+    # A second, separate failure mode: a key that *is* editable but that no storefront
+    # component reads. `offers_banner_mobile` had a media picker in the panel and was
+    # read by nothing, so a merchant uploaded a mobile banner and saw no banner at all.
+    # "Consumed" means referenced outside the panel and outside the type file itself.
+    renderers = [
+        p
+        for p in (ROOT / "frontend/src").rglob("*.tsx")
+        if p.is_file() and PANEL not in p.parents and p != PANEL
+    ]
+    renderers += [
+        p
+        for p in (ROOT / "frontend/src").rglob("*.ts")
+        if p.is_file() and p != TYPES and "views/settings" not in str(p)
+    ]
+    render_src = "\n".join(p.read_text(encoding="utf8", errors="ignore") for p in renderers)
+
+    def consumed(key: str) -> bool:
+        return re.search(rf"(?<![\w$]){re.escape(key)}(?![\w$])", render_src) is not None
+
+    # Only keys the panel edits can be "edited but ignored" — a key with no control is
+    # already reported above.
+    edited_but_unread = sorted(k for k in top if covered(k) and not consumed(k) and k not in deprecated)
+
     nested = nested_keys(bodies[1])
+    nested_after = nested
     nested_report = {}
     for group, children in nested.items():
         if not children:
@@ -197,6 +221,16 @@ def main() -> int:
         missing = [c for c in children if not covered(c) and c not in deprecated]
         nested_report[group] = missing
 
+    # Nested keys are checked the same way: the leaf is what a component reads.
+    edited_but_unread += sorted(
+        {
+            child
+            for children in nested_after.values()
+            for child in children
+            if covered(child) and not consumed(child) and child not in deprecated
+        }
+    )
+
     deprecated_top = [k for k in deprecated if k in top]
     owned = [k for k in top if covered(k)]
     result = {
@@ -205,6 +239,7 @@ def main() -> int:
         "superseded": superseded,
         "deprecated": deprecated_top,
         "uncovered": uncovered,
+        "edited_but_unread": edited_but_unread,
         "nested_groups": nested_report,
     }
 
@@ -222,6 +257,10 @@ def main() -> int:
         if deprecated_top:
             print(f"    {', '.join(deprecated_top)}")
         print(f"  unexplained: {len(uncovered)}")
+        if edited_but_unread:
+            print(f"  editable but read by no component: {len(edited_but_unread)}")
+            for key in edited_but_unread:
+                print(f"    - {key}")
         if uncovered:
             print("\nkeys the panel never mentions:")
             for key in uncovered:
@@ -232,7 +271,8 @@ def main() -> int:
             if missing:
                 print(f"\n{group}: no control for {', '.join(missing)}")
 
-    return 1 if uncovered else 0
+    # Both are real defects: a key nobody can edit, and a control that changes nothing.
+    return 1 if (uncovered or edited_but_unread) else 0
 
 
 if __name__ == "__main__":

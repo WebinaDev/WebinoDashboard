@@ -97,6 +97,7 @@ export async function ClassicFooter({
       developerTitle={String(footer.developer_title ?? "").trim() || "طراحی و توسعه توسط"}
       developerName={String(footer.developer_name ?? "").trim() || "توسعه کسب و کار وبینا"}
       developerLink={String(footer.developer_link ?? "").trim() || "https://webina.dev"}
+      developerLogo={String(footer.developer_logo ?? "").trim()}
       copyrightYears={years}
       copyrightText={String(footer.copyright ?? "").trim()}
       copyrightSub={String(footer.copyright_sub ?? "").trim()}

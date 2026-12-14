@@ -65,9 +65,18 @@ export function ClassicOffersPage({
 }) {
   const settings = useShopClassicSettings()
   const commerce = settings.commerce ?? {}
+  // The banner block below (desktop art + a `max-width:767px` source for mobile) was
+  // always rendered but nothing fed it: the settings panel edits
+  // `commerce.offers_banner_*` and the page dropped them on the floor, so a merchant
+  // could upload two banners and see neither. An explicit widget prop still wins, so
+  // a builder-authored offers block keeps its own art.
+  const bannerDesktop = bannerImage || String(commerce.offers_banner_image ?? "").trim()
+  const bannerMobile = bannerMobileImage || String(commerce.offers_banner_mobile ?? "").trim()
+  const bannerLink = bannerHref || String(commerce.offers_banner_href ?? "").trim()
+  const bannerTimer = timerEnd || String(commerce.offers_timer_end ?? "").trim()
   const catalog = useCatalog(48)
   const [visible, setVisible] = useState(24)
-  const timer = useCountdown(timerEnd)
+  const timer = useCountdown(bannerTimer)
 
   const offers = useMemo(
     () => catalog.products.filter((product) => product.compare && product.compare > product.price),
@@ -108,13 +117,13 @@ export function ClassicOffersPage({
       </div>
 
       {/* banner — desktop and mobile art */}
-      {bannerImage || bannerMobileImage ? (
+      {bannerDesktop || bannerMobile ? (
         <div className="sc-container">
           <section className="sc-offers__banner">
-            <Link href={bannerHref || "/amazing-offers"}>
+            <Link href={bannerLink || "/amazing-offers"}>
               <picture>
-                {bannerMobileImage ? <source media="(max-width: 767px)" srcSet={bannerMobileImage} /> : null}
-                <img src={bannerImage || bannerMobileImage} alt={title} loading="eager" />
+                {bannerMobile ? <source media="(max-width: 767px)" srcSet={bannerMobile} /> : null}
+                <img src={bannerDesktop || bannerMobile} alt={title} loading="eager" />
               </picture>
             </Link>
           </section>

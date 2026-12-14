@@ -47,6 +47,8 @@ export type ShopProduct = {
   live: boolean
   inStock: boolean
   isNew?: boolean
+  /** The merchant marked this product featured (`is_featured` from the API). */
+  isFeatured?: boolean
   variants: ShopVariant[]
   installments: ShopInstallment[]
   faqs: Array<{ question: string; answer: string }>
@@ -428,6 +430,7 @@ export function mapApiProduct(raw: ApiRecord, index: number, storeCurrency?: str
     live: true,
     inStock: !soldOut,
     isNew: raw.is_new === true,
+    isFeatured: raw.is_featured === true,
     variants,
     installments,
     faqs: mapFaqs(raw.faqs),

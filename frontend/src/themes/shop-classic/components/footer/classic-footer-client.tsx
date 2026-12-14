@@ -67,6 +67,7 @@ export type ClassicFooterClientProps = {
   showDeveloperCredit: boolean
   developerTitle: string
   developerName: string
+  developerLogo: string
   developerLink: string
   copyrightYears: string
   copyrightText: string
@@ -262,7 +263,18 @@ export function ClassicFooterClient(props: ClassicFooterClientProps) {
           {props.copyrightSub ? <p className="sc-footer__copy-sub">{props.copyrightSub}</p> : null}
           {props.showDeveloperCredit ? (
             <p className="sc-footer__dev">
-              {props.developerTitle} <a href={props.developerLink}>{props.developerName}</a>
+              {/* `developer_logo` was editable and reached the footer config but was
+                  never drawn, so an uploaded credit mark silently vanished. The image
+                  is the logo; the name stays as its alt text for screen readers and for
+                  the case where the URL is broken. */}
+              {props.developerLogo ? (
+                <a href={props.developerLink} aria-label={props.developerName}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- merchant-supplied, any host */}
+                  <img className="sc-footer__dev-logo" src={props.developerLogo} alt={props.developerName} loading="lazy" />
+                </a>
+              ) : (
+                <a href={props.developerLink}>{props.developerName}</a>
+              )}
             </p>
           ) : null}
         </div>
