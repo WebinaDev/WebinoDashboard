@@ -10,8 +10,24 @@ Branch `arena/4624cbfa-webinodashboard`. Commits in this round:
 
 ## Execution environment — the constraint that shapes every row
 
-The task requires all tests and builds to run on `webinastudio-test-server`.
-**They were not.** This sandbox cannot reach it:
+> **Superseded (2026-12-14).** The paragraph this section used to open with said
+> every PHP test was written but never executed, because the sandbox cannot reach
+> the test server. That is no longer the state: `test-server-gate.yml` runs the
+> full suites on the self-hosted runner and has done so repeatedly. What follows is
+> kept because the sandbox limits are still true, and because the note about the
+> **server name** below still matters.
+
+The task names `webinastudio-test-server`. The runner that actually executes the
+gate is labelled `webinodashboard-test-server`
+(`runs-on: [self-hosted, webinodashboard-test-server]` in all four jobs; the
+workspace comment the gate publishes each run confirms the path
+`/opt/webinodashboard-runner/_work/WebinoDashboard/WebinoDashboard`, and the job
+metadata shows `labels: ['self-hosted', 'webinodashboard-test-server']`). The two names differ by a
+word; the gate has only ever run on the `webinodashboard` one. That is stated
+rather than smoothed over — if the intended machine is `webinastudio`, the gate
+has not been running on it.
+
+Sandbox limits, still true:
 
 | Probe | Result |
 | --- | --- |
@@ -19,15 +35,23 @@ The task requires all tests and builds to run on `webinastudio-test-server`.
 | `curl https://parisma.webinaagency.ir` | DNS OK, TLS blocked — `000`, exit 35 |
 | `curl https://webinaagency.ir` | same — TCP 443 opens, TLS intercepted |
 | `github.com` / `registry.npmjs.org` / `pypi.org` | 200 |
-| `php` binary | absent — no backend test can execute here |
+| `php` / `docker` / `composer` binaries | absent — no backend test can execute here |
 
-Consequence: **every PHP test in this document is written and reviewed but has
-never been executed.** Frontend tests/builds *were* executed here (Node 22), and
-are marked as such. A green frontend run in this sandbox is not a substitute for
-the test-server gate.
+So: **PHP tests execute on the runner, not here.** Rows marked T on the strength
+of the gate refer to runs listed in `test-runner-report.md` (latest full run:
+918 passed, 174 pre-existing failures, per-test diff 0 regressions / 2 fixed).
+Frontend checks run in both places; the project's own `tsc`, builder suite, guards
+and eslint were also run locally on 2026-12-14 once the npm registry turned out to
+be reachable from the sandbox.
 
-Access needed to close this: SSH host + key for `webinastudio-test-server`, and
-an egress allowlist for `*.webinaagency.ir`.
+**Runner status at the time of writing: offline.** It filled its disk at 11:43 on
+2026-12-14 (`No space left on device` in the runner's own worker log) and killed
+all four jobs in the same second; run 49279044067 has been `queued` with no runner
+assigned since. Fixes for the disk growth are committed (`65cf631`), but nothing
+can re-run until the machine is back.
+
+Access needed to close the remaining gaps: the runner restored (or SSH access to
+it), and an egress allowlist for `*.webinaagency.ir`.
 
 ## What was actually run here (frontend)
 
@@ -129,8 +153,14 @@ contact block.
 
 ## Open items
 
-1. Run the whole backend suite on `webinastudio-test-server` — every PHP test
-   above is unexecuted.
-2. Browser-verify the mega menu, builder controls, and per-state product
-   rendering; no visual-match claim is made until then.
+1. ~~Run the whole backend suite on the test server~~ — done, repeatedly. The
+   suite runs on `[self-hosted, webinodashboard-test-server]`: 918 passed, 174
+   failed, identical on every run; the per-test diff against `5f9176a` reports 0
+   regressions and 2 fixed (see `test-runner-report.md`). The 174 are pre-existing.
+2. Browser-verify the remaining three product states — **blocked on the runner**.
+   The assertions are written; the self-hosted runner filled its disk at 11:43 on
+   2026-12-14 (`No space left on device` in its own worker log) and has not come
+   back: run 49279044067 sat `queued` with no runner assigned for 30+ minutes. The
+   mega menu and builder controls *were* browser-verified on `2407f60` (11/11).
+   No visual-match (pixel) claim is made.
 3. Publish to parisma — still not done; nothing has been deployed.
