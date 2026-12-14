@@ -229,8 +229,10 @@ jobs:
           set +e
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-            sh -lc 'php artisan test --no-ansi' > "$RUNNER_TEMP/be.log" 2>&1
+            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/be-junit.xml' > "$RUNNER_TEMP/be.log" 2>&1
           echo "FULL_SUITE_EXIT=$?"
+          cp "backend/storage/be-junit.xml" "$RUNNER_TEMP/be-junit.xml" 2>/dev/null \
+            || echo "::warning::full suite produced no JUnit report"
           grep -E "^  Tests:" "$RUNNER_TEMP/be.log" || true
           # A focused run that printed no `Tests:` summary did not run any tests —
           # the exact failure mode of the `-v` flag above. Treat it as a failure.
@@ -261,17 +263,12 @@ jobs:
           set +e
           LOG="$RUNNER_TEMP/be.log"
           [ -f "$LOG" ] || { echo "no log"; exit 0; }
-          grep -oE 'FAILED  Tests\\[A-Za-z0-9_]+\\[A-Za-z0-9_]+' "$LOG" | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/failed.txt"
           grep -E '^  Tests:' "$LOG" > "$RUNNER_TEMP/summary.txt" 2>/dev/null
-          python3 - "$RUNNER_TEMP/failed.txt" "$RUNNER_TEMP/summary.txt" "$RUNNER_TEMP/body.json" <<'PYJSON'
-          import json, sys
-          failed = open(sys.argv[1], encoding="utf-8", errors="replace").read().strip().splitlines()
-          summary = open(sys.argv[2], encoding="utf-8", errors="replace").read().strip()
-          body = ("<!-- backend-run -->\n**Summary:** " + (summary or "n/a")
-                  + "\n\nFailed classes (" + str(len(failed)) + "):\n```\n"
-                  + "\n".join(failed[:400]) + "\n```")
-          open(sys.argv[3], "w", encoding="utf-8").write(json.dumps({"body": body[:60000]}))
-          PYJSON
+          # Publish per-test identity and the failure message, not just class names:
+          # "AccountCodingTest fails" cannot tell a pre-existing failure from a new
+          # assertion inside the same class.
+          python3 "$GITHUB_WORKSPACE/scripts/ci/junit-comment.py" \
+            "$RUNNER_TEMP/be-junit.xml" "$RUNNER_TEMP/summary.txt" "$RUNNER_TEMP/body.json"
           curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
             --data @"$RUNNER_TEMP/body.json" -o /dev/null -w "comment=%{http_code}\n"
@@ -573,9 +570,11 @@ jobs:
           # Same vendor, same phpunit.xml (sqlite :memory:), only the source tree differs.
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" \
-            sh -lc 'php artisan test --no-ansi' > "$RUNNER_TEMP/base.log" 2>&1
+            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/base-junit.xml' > "$RUNNER_TEMP/base.log" 2>&1
           echo "base EXIT=$?"
           tail -25 "$RUNNER_TEMP/base.log"
+          cp "$BASE_TREE/backend/storage/base-junit.xml" "$RUNNER_TEMP/base-junit.xml" 2>/dev/null \
+            || echo "::warning::base produced no JUnit report"
           grep -oE 'FAILED  Tests\\[A-Za-z0-9_]+\\[A-Za-z0-9_]+' "$RUNNER_TEMP/base.log" \
             | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/base-failed.txt" || true
           echo "base failing classes: $(wc -l < "$RUNNER_TEMP/base-failed.txt")"
@@ -609,16 +608,18 @@ jobs:
           set +e
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-            sh -lc 'php artisan test --no-ansi' > "$RUNNER_TEMP/branch.log" 2>&1
+            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/branch-junit.xml' > "$RUNNER_TEMP/branch.log" 2>&1
           echo "branch EXIT=$?"
           tail -15 "$RUNNER_TEMP/branch.log"
+          cp backend/storage/branch-junit.xml "$RUNNER_TEMP/branch-junit.xml" 2>/dev/null \
+            || echo "::warning::branch produced no JUnit report"
           grep -oE 'FAILED  Tests\\[A-Za-z0-9_]+\\[A-Za-z0-9_]+' "$RUNNER_TEMP/branch.log" \
             | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/branch-failed.txt" || true
           echo "branch failing classes: $(wc -l < "$RUNNER_TEMP/branch-failed.txt")"
           grep -qE '^\s+Tests:' "$RUNNER_TEMP/branch.log" \
             || { echo "::error::branch run did not produce a phpunit summary — comparison aborted"; tail -30 "$RUNNER_TEMP/branch.log"; exit 1; }
 
-      - name: Diff the two failure sets and publish
+      - name: Diff failures test by test and publish
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -626,55 +627,48 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set +e
-          : > "$RUNNER_TEMP/regressed.txt"; : > "$RUNNER_TEMP/fixed.txt"
-          [ -f "$RUNNER_TEMP/branch-failed.txt" ] && [ -f "$RUNNER_TEMP/base-failed.txt" ] || {
-            echo "one of the runs produced no failure list"; exit 0; }
-          comm -23 "$RUNNER_TEMP/branch-failed.txt" "$RUNNER_TEMP/base-failed.txt" > "$RUNNER_TEMP/regressed.txt"
-          comm -13 "$RUNNER_TEMP/branch-failed.txt" "$RUNNER_TEMP/base-failed.txt" > "$RUNNER_TEMP/fixed.txt"
-          base_ok=1; grep -qE '^\s+Tests:' "$RUNNER_TEMP/base.log" || base_ok=0
-          branch_ok=1; grep -qE '^\s+Tests:' "$RUNNER_TEMP/branch.log" || branch_ok=0
-          if [ "$base_ok" = "0" ] || [ "$branch_ok" = "0" ]; then
-            echo "::warning::cannot diff failure sets — base_ok=$base_ok branch_ok=$branch_ok"
-            python3 - "$RUNNER_TEMP/base-fatal.txt" "$RUNNER_TEMP/base.log" "$RUNNER_TEMP/bv.json" <<'PYJSON'
-          import json, os, sys
-          fatal = ""
-          if os.path.exists(sys.argv[1]):
-            fatal = open(sys.argv[1], encoding="utf-8").read().strip()
-          text = open(sys.argv[2], encoding="utf-8", errors="replace").read()
-          body = ("<!-- base-vs-branch -->\n**Comparison not possible this run.**\n\n"
-                  + ("The base tree aborted before running its suite:\n```\n" + fatal + "\n```\n\n" if fatal else "")
-                  + "Base log tail:\n```\n" + text[-8000:] + "\n```")
-          open(sys.argv[3], "w", encoding="utf-8").write(json.dumps({"body": body[:60000]}))
-          PYJSON
-            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
-              --data @"$RUNNER_TEMP/bv.json" -o /dev/null -w "bv_note=%{http_code}\n" || true
-            echo "::error::base failed before producing a summary (see the commit comment)"
-            exit 1
+          # Compare the identity of each failing test, not the set of failing
+          # classes. A class that fails on both sides can still contain a *new*
+          # failing test, and a class-level diff calls that "no regressions".
+          COMPARE="$GITHUB_WORKSPACE/scripts/ci/compare-failures.py"
+          OUT="$RUNNER_TEMP/bv.md"
+          python3 "$COMPARE" "$RUNNER_TEMP/base-junit.xml" "$RUNNER_TEMP/branch-junit.xml" \
+            --format markdown > "$OUT" 2>"$RUNNER_TEMP/compare.err"
+          CMP=$?
+          echo "compare exit=$CMP"
+
+          if [ "$CMP" -eq 2 ]; then
+            # The comparison could not be made. That is not a pass: say so, publish
+            # the reason, and fail the job rather than reporting zero regressions.
+            {
+              echo "<!-- base-vs-branch -->"
+              echo "**Comparison not possible this run.**"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/compare.err"
+              ls -l "$RUNNER_TEMP"/*junit.xml 2>&1
+              echo '```'
+            } > "$OUT"
+            CMP=1
           fi
-          b=$(wc -l < "$RUNNER_TEMP/base-failed.txt"); br=$(wc -l < "$RUNNER_TEMP/branch-failed.txt")
-          r=$(wc -l < "$RUNNER_TEMP/regressed.txt"); f=$(wc -l < "$RUNNER_TEMP/fixed.txt")
-          echo "base=$b branch=$br regressed=$r fixed=$f"
-          python3 - "$b" "$br" "$r" "$f" "$RUNNER_TEMP/regressed.txt" "$RUNNER_TEMP/fixed.txt" "$RUNNER_TEMP/bv.json" <<'PYJSON'
+
+          python3 - "$OUT" "$RUNNER_TEMP/bv.json" <<'PYJSON'
           import json, sys
-          b, br, r, f = (int(x) for x in sys.argv[1:5])
-          regressed = open(sys.argv[5], encoding="utf-8").read().strip()
-          fixed = open(sys.argv[6], encoding="utf-8").read().strip()
-          body = ("<!-- base-vs-branch -->\n"
-                  "**Failing classes — base:** " + str(b) + "  **branch:** " + str(br) + "\n"
-                  "**Regressions introduced by this branch:** " + str(r) + "\n"
-                  "**Failures fixed by this branch:** " + str(f) + "\n\n"
-                  "### Regressed (branch − base)\n```\n" + (regressed or "(none)") + "\n```\n\n"
-                  "### Fixed (base − branch)\n```\n" + (fixed or "(none)") + "\n```\n\n"
-                  "> Base = 5f9176a4. Same vendor, same in-memory sqlite config; only the "
-                  "source tree differs.")
-          open(sys.argv[7], "w", encoding="utf-8").write(json.dumps({"body": body[:60000]}))
+          body = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"body": body[:60000]}))
           PYJSON
           curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
             --data @"$RUNNER_TEMP/bv.json" -o /dev/null -w "bv_comment=%{http_code}\n"
-          # A regression fails this job; identical failure sets pass it.
-          test "$r" -eq 0
+
+          # Keep the class-level counts in the log for continuity with older runs.
+          b=$(wc -l < "$RUNNER_TEMP/base-failed.txt" 2>/dev/null || echo "?")
+          br=$(wc -l < "$RUNNER_TEMP/branch-failed.txt" 2>/dev/null || echo "?")
+          echo "failing classes: base=$b branch=$br"
+          cat "$OUT"
+          # Non-zero means regressions found, or the comparison was impossible.
+          exit "$CMP"
+
 
   # Item 5: real browser tests, desktop and mobile, against a live stack.
   #
