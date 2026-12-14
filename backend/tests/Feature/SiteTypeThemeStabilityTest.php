@@ -124,15 +124,14 @@ class SiteTypeThemeStabilityTest extends TestCase
         // Explicit hard stop: even a half-configured site must not receive demo
         // rows on the production database.
         //
-        // Set the env bucket directly rather than through detectEnvironment(): that
-        // helper also re-derives the env from argv and writes it to the shared app
-        // instance, and nothing restores it afterwards. Since this test now actually
-        // runs (the @test annotation was ignored by PHPUnit 12, so none of the seven
-        // did), a leaked production env would make every later test in this process
-        // behave as production. The bucket is what shouldAutoSeed() reads.
+        // Set the env bucket directly — the same thing `environment()` and therefore
+        // `shouldAutoSeed()` read — rather than through app()->detectEnvironment(),
+        // which also re-derives the env from argv and writes it without restoring it.
+        // Laravel's TestCase flushes the application in tearDown, so a fresh app is
+        // built for each test and the value does not outlive this one; the finally
+        // restores it anyway so nothing inside this test can observe it either.
         $this->app['env'] = 'production';
         try {
-
             $tenant = $this->createTenant([
                 'setup_completed' => false,
                 'site_type_slug' => null,

@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Tenant;
+use App\Services\Shop\ShopSettings;
 use App\Support\E2e\E2eDatabaseGuard;
 use Illuminate\Console\Command;
 use RuntimeException;
@@ -106,6 +107,8 @@ class E2eSeedStorefrontCommand extends Command
         $activations->applySiteType($tenant, $siteType);
         $tenant->refresh();
 
+        $this->alignStoreCurrency($tenant);
+
         $published = $activations->activationsForTenant((int) $tenant->id);
         $this->info("site type: {$siteType}");
         $this->info('active theme: '.($tenant->active_theme_slug ?? '(none)'));
@@ -165,6 +168,27 @@ class E2eSeedStorefrontCommand extends Command
         $this->info('storefront provisioned');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Keep `shop.general.currency` equal to the tenant currency this command just set.
+     *
+     * The public catalog reports `currency_display.currency` from `shop.general.currency`
+     * (default IRT) and the storefront converts every product row from its own stamp into
+     * that currency. This command writes the tenant as IRR and stamps the fixtures IRR, but
+     * never wrote the general settings — so the storefront divided every rial price by ten
+     * and then labelled the result «ریال» (the /api/v1/public/tenant currency), showing a
+     * tenth of the real price. The dashboard's own save path (`ShopSettings::saveGeneral`)
+     * keeps the two in step; this is the same alignment for the fixture.
+     */
+    private function alignStoreCurrency(Tenant $tenant): void
+    {
+        $general = ShopSettings::getGeneral((int) $tenant->id);
+        $general['currency'] = (string) ($tenant->default_currency ?: 'IRT');
+        $general['store_display_name'] = (string) ($tenant->store_display_name ?? '');
+        ShopSettings::saveGeneral((int) $tenant->id, $general);
+
+        $this->line('store display currency: '.$general['currency']);
     }
 
     /**

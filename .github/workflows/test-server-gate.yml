@@ -229,7 +229,13 @@ jobs:
           FOCUS_EXIT=$?
           echo "focus EXIT=$FOCUS_EXIT"
           cat "$RUNNER_TEMP/focus.log"
-          echo "::error::FOCUS_FAILED=$FOCUS_EXIT"
+          # Only annotate a real failure. This used to print `::error::FOCUS_FAILED=0`
+          # (and then =1 from the PHPUnit warning alone) on every run, which put a red
+          # error annotation on green runs and made the annotations useless for telling
+          # a passing focus run from a failing one.
+          if [ "$FOCUS_EXIT" -ne 0 ]; then
+            echo "::error::FOCUS_FAILED=$FOCUS_EXIT"
+          fi
           # Full suite: this is NOT asserted green — it is the measurement the
           # base-vs-branch job diffs. Recording it here keeps the failure index
           # visible on every run.
