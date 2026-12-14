@@ -2598,7 +2598,11 @@
       "offers_banner_mobile": "تصویر بنر (موبایل)",
       "offers_banner_href": "پیوند بنر",
       "offers_timer_end": "پایان تایمر",
-      "offers_timer_hint": "قالب: 2026-01-01T20:00:00 — خالی بماند تایمر نمایش داده نمی‌شود."
+      "offers_timer_hint": "قالب: 2026-01-01T20:00:00 — خالی بماند تایمر نمایش داده نمی‌شود.",
+      "copyright_sub": "زیرنویس حق نشر",
+      "inherit": "وارث (از تنظیمات فروشگاه)",
+      "gallery_side": "کنار",
+      "gallery_bottom": "پایین"
     },
     "product_notifications": {
       "loading": "در حال بارگذاری…",

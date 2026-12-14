@@ -4555,7 +4555,11 @@
       "offers_banner_mobile": "Banner image (mobile)",
       "offers_banner_href": "Banner link",
       "offers_timer_end": "Countdown ends",
-      "offers_timer_hint": "Format: 2026-01-01T20:00:00 — leave empty to hide the timer."
+      "offers_timer_hint": "Format: 2026-01-01T20:00:00 — leave empty to hide the timer.",
+      "copyright_sub": "Copyright sub-line",
+      "inherit": "Inherit (store setting)",
+      "gallery_side": "Side",
+      "gallery_bottom": "Bottom"
     },
     "product_notifications": {
       "loading": "Loading…",

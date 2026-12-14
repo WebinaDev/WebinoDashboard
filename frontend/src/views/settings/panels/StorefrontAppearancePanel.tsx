@@ -394,10 +394,25 @@ export function StorefrontAppearancePanel() {
                 value={String(typography.rating_color ?? "#f9bc00")}
                 onChange={(v) => setSection("typography", { rating_color: v })}
               />
+              <FieldSwitch
+                label={t("dark_mode_default")}
+                checked={Boolean(draft.dark_mode_default)}
+                onChange={(v) => setDraft({ ...draft, dark_mode_default: v })}
+              />
               <FieldNumber
                 label={t("logo_height_desktop")}
                 value={Number(general.logo_height_desktop ?? 48)}
                 onChange={(v) => setSection("general", { logo_height_desktop: v })}
+              />
+              <FieldSelect
+                label={t("pdp_gallery_style")}
+                value={String(draft.pdp_gallery_style ?? "")}
+                options={[
+                  { value: "", label: t("inherit") },
+                  { value: "side", label: t("gallery_side") },
+                  { value: "bottom", label: t("gallery_bottom") },
+                ]}
+                onChange={(v) => setDraft({ ...draft, pdp_gallery_style: v })}
               />
               <FieldNumber
                 label={t("logo_height_mobile")}
@@ -720,6 +735,12 @@ export function StorefrontAppearancePanel() {
                 label={t("latest_products_title")}
                 value={String(footer.latest_products_title ?? "")}
                 onChange={(v) => setSection("footer", { latest_products_title: v })}
+              />
+              <FieldText
+                label={t("copyright_sub")}
+                value={String(footer.copyright_sub ?? "")}
+                multiline
+                onChange={(v) => setSection("footer", { copyright_sub: v })}
               />
               <FieldText
                 label={t("copyright_years")}
