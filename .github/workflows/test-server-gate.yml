@@ -1172,8 +1172,15 @@ jobs:
           # its version. The inline version could not tell "install failed" apart from
           # "install shadowed", which is how this job reported the same mismatch twice.
           LINK_OK=0
-          docker run --rm -v "$PWD:/src" -v "$PW_PREFIX:/pw-client" -w /src "$PW_IMAGE" \
-            node scripts/ci/pw-client.mjs --want "$IMAGE_VERSION" --scratch /pw-client --src /src --link \
+          # This step runs with `working-directory: frontend`, so $PWD is the frontend
+          # package and `$PWD:/src` is what the specs see. The resolver lives at the repo
+          # root, which is therefore NOT inside /src — the first version asked node for
+          # `/src/scripts/ci/pw-client.mjs`, got "Cannot find module", and the failure
+          # was invisible because the log for this step was being destroyed by a
+          # self-truncating tee. Mount the root as /repo and pass the frontend as --src.
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" -v "$PWD:/src" -v "$PW_PREFIX:/pw-client" \
+            -w /src "$PW_IMAGE" \
+            node /repo/scripts/ci/pw-client.mjs --want "$IMAGE_VERSION" --scratch /pw-client --src /src --link \
             || LINK_OK=$?
           echo "=== pw-client exit=$LINK_OK ==="
           if [ "$LINK_OK" != "0" ]; then
@@ -1262,7 +1269,12 @@ jobs:
           if [ "$MISMATCH" = "1" ]; then
             # Running is pointless: no browser can launch, and 11 four-millisecond
             # failures say nothing about the storefront. Fail with the real reason.
-            echo "skipping the spec run: the Playwright client does not match the image" | tee "$RUNNER_TEMP/e2e.log"
+            # Do NOT tee to $LOG here: the whole block is piped into `tee "$LOG"` below,
+            # so writing the same file from inside it truncates it and fills the area
+            # already written with NUL bytes. That is why the alignment output — the
+            # one thing needed to diagnose a mismatch — was missing from the published
+            # log while 60 KB of NULs took its place.
+            echo "skipping the spec run: the Playwright client does not match the image"
             SPEC_EXIT=1
           else
             docker run --rm --network host \
