@@ -201,208 +201,230 @@ test.describe("classic storefront — public shop", () => {
     if (stories.length === 0) {
       expect(await strip.count()).toBe(0)
     } else {
-      await expect(strip).toBeVisible({ timeout: 10_000 })
+        await expect(strip).toBeVisible({ timeout: 10_000 })
+      }
+    })
+
+    test("cart page is reachable and shows the empty-state honestly", async ({ page }) => {
+      await page.goto("/cart", { waitUntil: "domcontentloaded" })
+      await expect(page.locator("body")).toContainText(/سبد|cart/i)
+      // With nothing added, the empty state offers a way back to shopping.
+      const empty = page.locator('[class*="empty"], [class*="cart"]').first()
+      await expect(empty).toBeVisible()
+    })
+  })
+
+  test.describe("classic storefront — product states", () => {
+    // Each state has a distinct honest rendering; the point is that a shopper is told
+    // the truth (out of stock, price on call, external, free) rather than seeing a
+    // buy button for something they cannot buy.
+    // `state` is the backend's `product_state` value (SerializesCatalogProduct), and
+    // `label` is what a shopper should read. The values are the contract; the old
+    // spec guessed "out of stock"/"price on call", which never matched the API.
+    const STATES: { state: string; label: string; expect: RegExp }[] = [
+      { state: "unavailable", label: "out of stock", expect: /ناموجود|اتمام|موجود نیست/i },
+      { state: "call", label: "price on call", expect: /تماس|استعلام/i },
+      { state: "external", label: "external", expect: /خرید از|فروشگاه دیگر|مشاهده در/i },
+    ]
+
+    // The catalog is fetched once for the whole describe block. Requesting it per
+    // test tripped the public rate limiter (429) partway through the run, which made
+    // three specs fail for a reason that had nothing to do with product states.
+    type CatalogItem = Record<string, unknown>
+    let catalog: CatalogItem[] = []
+
+    test.beforeAll(async ({ request }) => {
+      // Public catalog reads are rate limited, and the whole suite legitimately hits
+      // this endpoint from several specs. A 429 here is the limiter doing its job, not
+      // a broken store — so wait for the window and retry, honouring Retry-After. The
+      // assertion still fails if the catalog truly cannot be read.
+      let res = await request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
+      for (let attempt = 0; attempt < 5 && res.status() === 429; attempt++) {
+        const retryAfter = Number(res.headers()["retry-after"])
+        const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 5_000 * (attempt + 1)
+        await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, 30_000)))
+        res = await request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
+      }
+      expect(res.ok(), `catalog endpoint answered ${res.status()} after retries`).toBeTruthy()
+      const json = await res.json().catch(() => null)
+      // The public catalog returns `data.items`; reading `data.products` here is how
+      // this spec concluded the seeded catalog was empty while the shop page rendered
+      // products from it.
+      catalog = Array.isArray(json?.data?.items) ? json.data.items : []
+      // The gate seeds a demo catalog before these specs run. An empty one means
+      // provisioning failed, and skipping here is what let a 404 storefront look green.
+      expect(catalog.length, "the seeded catalog is empty").toBeGreaterThan(0)
+    })
+
+    for (const { state, label, expect: pattern } of STATES) {
+      test(`a product in the «${label}» state is labelled truthfully`, async ({ page }) => {
+        await reachable(page)
+
+        // `product_state` is the backend's own derived answer — the contract this
+        // storefront renders from — so the spec asks it rather than re-deriving state
+        // from price and stock the way the UI used to guess.
+        const match = catalog.find((p) => String(p.product_state ?? "") === state)
+        expect(
+          match,
+          `the seeded catalog has no product in the «${label}» state (product_state=${state}) — this spec exists to check that state, so its absence is a fixture failure, not a pass`,
+        ).toBeTruthy()
+
+        await page.goto(`/product/${match!.slug}`, { waitUntil: "domcontentloaded" })
+        await expect(page.locator("body")).toContainText(pattern)
+      })
     }
   })
 
-  test("cart page is reachable and shows the empty-state honestly", async ({ page }) => {
-    await page.goto("/cart", { waitUntil: "domcontentloaded" })
-    await expect(page.locator("body")).toContainText(/سبد|cart/i)
-    // With nothing added, the empty state offers a way back to shopping.
-    const empty = page.locator('[class*="empty"], [class*="cart"]').first()
-    await expect(empty).toBeVisible()
-  })
-})
+  test.describe("classic storefront — mobile", () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
-test.describe("classic storefront — product states", () => {
-  // Each state has a distinct honest rendering; the point is that a shopper is told
-  // the truth (out of stock, price on call, external, free) rather than seeing a
-  // buy button for something they cannot buy.
-  // `state` is the backend's `product_state` value (SerializesCatalogProduct), and
-  // `label` is what a shopper should read. The values are the contract; the old
-  // spec guessed "out of stock"/"price on call", which never matched the API.
-  const STATES: { state: string; label: string; expect: RegExp }[] = [
-    { state: "unavailable", label: "out of stock", expect: /ناموجود|اتمام|موجود نیست/i },
-    { state: "call", label: "price on call", expect: /تماس|استعلام/i },
-    { state: "external", label: "external", expect: /خرید از|فروشگاه دیگر|مشاهده در/i },
-  ]
-
-  // The catalog is fetched once for the whole describe block. Requesting it per
-  // test tripped the public rate limiter (429) partway through the run, which made
-  // three specs fail for a reason that had nothing to do with product states.
-  type CatalogItem = Record<string, unknown>
-  let catalog: CatalogItem[] = []
-
-  test.beforeAll(async ({ request }) => {
-    // Public catalog reads are rate limited, and the whole suite legitimately hits
-    // this endpoint from several specs. A 429 here is the limiter doing its job, not
-    // a broken store — so wait for the window and retry, honouring Retry-After. The
-    // assertion still fails if the catalog truly cannot be read.
-    let res = await request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
-    for (let attempt = 0; attempt < 5 && res.status() === 429; attempt++) {
-      const retryAfter = Number(res.headers()["retry-after"])
-      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 5_000 * (attempt + 1)
-      await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, 30_000)))
-      res = await request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
-    }
-    expect(res.ok(), `catalog endpoint answered ${res.status()} after retries`).toBeTruthy()
-    const json = await res.json().catch(() => null)
-    // The public catalog returns `data.items`; reading `data.products` here is how
-    // this spec concluded the seeded catalog was empty while the shop page rendered
-    // products from it.
-    catalog = Array.isArray(json?.data?.items) ? json.data.items : []
-    // The gate seeds a demo catalog before these specs run. An empty one means
-    // provisioning failed, and skipping here is what let a 404 storefront look green.
-    expect(catalog.length, "the seeded catalog is empty").toBeGreaterThan(0)
-  })
-
-  for (const { state, label, expect: pattern } of STATES) {
-    test(`a product in the «${label}» state is labelled truthfully`, async ({ page }) => {
+    test("mobile header opens the drawer and the search panel works", async ({ page }) => {
+      const problems = watchBrowser(page)
       await reachable(page)
 
-      // `product_state` is the backend's own derived answer — the contract this
-      // storefront renders from — so the spec asks it rather than re-deriving state
-      // from price and stock the way the UI used to guess.
-      const match = catalog.find((p) => String(p.product_state ?? "") === state)
+      // The burger is the only way into navigation on a phone. Wait for hydration
+      // before inspecting it: the header is a client component, and count() does not
+      // retry, so it can run before the markup exists.
+      const burger = page.locator('header button[aria-label*="منو"], header [class*="burger"], header [class*="hamburger"]').first()
+      await expect(burger, "the mobile header has no burger button").toBeVisible({ timeout: 15_000 })
+
+      // Tapping a server-rendered button before React hydrates does nothing, which is
+      // exactly what "the drawer never opens" looked like. `onclick` cannot detect
+      // this: React 19 delegates events at the root and never assigns `.onclick`, so
+      // that probe resolved false and was swallowed. Tap, and if nothing happened,
+      // wait for hydration and tap again — bounded, and it still fails loudly.
+      const drawer = page.locator('.sc-drawer, [role="dialog"]').first()
+      await burger.tap()
+
+      if (!(await drawer.count())) {
+        await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 30_000 })
+        await expect(burger).toBeEnabled()
+        await burger.tap()
+      }
+
+      await expect(drawer).toBeVisible({ timeout: 15_000 })
+
+      // The mobile search lives inside the drawer and must accept typing — this is a
+      // real input assertion, not a presence check.
+      const search = drawer.locator('input[type="search"], input[type="text"]').first()
+      await expect(search, "the drawer rendered no search input").toBeVisible({ timeout: 10_000 })
+      await search.tap()
+      await search.fill("عسل")
+      await expect(search).toHaveValue("عسل")
+
+      expectNoBrowserProblems(problems)
+    })
+
+    test("mobile viewport does not overflow horizontally", async ({ page }) => {
+      await reachable(page)
+
+      // A horizontal scrollbar on a 390px phone is a real layout defect on this theme.
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(overflow, `page is ${overflow}px wider than the viewport`).toBeLessThanOrEqual(1)
+    })
+  })
+
+  test.describe("classic storefront — builder settings", () => {
+    /**
+     * The theme is only genuinely editable if the dashboard can change a widget's
+     * setting and the storefront then shows the new value. This drives that loop
+     * against the real editor: open the home page in the builder, edit the banner
+     * widget's text field, save, and confirm the public page changed.
+     */
+    test("editing a widget setting in the builder reaches the storefront", async ({ page }) => {
+      const email = process.env.PLAYWRIGHT_ADMIN_EMAIL
+      const password = process.env.PLAYWRIGHT_ADMIN_PASSWORD
+      // No skip. The gate provisions this admin in the throwaway database and passes
+      // the credentials into the browser container, so their absence is a harness
+      // failure — and a skip there is what let this requirement go untested.
       expect(
-        match,
-        `the seeded catalog has no product in the «${label}» state (product_state=${state}) — this spec exists to check that state, so its absence is a fixture failure, not a pass`,
+        email && password,
+        "PLAYWRIGHT_ADMIN_EMAIL / PLAYWRIGHT_ADMIN_PASSWORD were not provided to the browser job",
       ).toBeTruthy()
 
-      await page.goto(`/product/${match!.slug}`, { waitUntil: "domcontentloaded" })
-      await expect(page.locator("body")).toContainText(pattern)
-    })
-  }
-})
-
-test.describe("classic storefront — mobile", () => {
-  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
-
-  test("mobile header opens the drawer and the search panel works", async ({ page }) => {
-    const problems = watchBrowser(page)
-    await reachable(page)
-
-    // The burger is the only way into navigation on a phone. Wait for hydration
-    // before inspecting it: the header is a client component, and count() does not
-    // retry, so it can run before the markup exists.
-    const burger = page.locator('header button[aria-label*="منو"], header [class*="burger"], header [class*="hamburger"]').first()
-    await expect(burger, "the mobile header has no burger button").toBeVisible({ timeout: 15_000 })
-
-    // Tapping a server-rendered button before React hydrates does nothing, which is
-    // exactly what "the drawer never opens" looked like. `onclick` cannot detect
-    // this: React 19 delegates events at the root and never assigns `.onclick`, so
-    // that probe resolved false and was swallowed. Tap, and if nothing happened,
-    // wait for hydration and tap again — bounded, and it still fails loudly.
-    const drawer = page.locator('.sc-drawer, [role="dialog"]').first()
-    await burger.tap()
-
-    if (!(await drawer.count())) {
+      // Reuse a session if one was already obtained for this run.
+      //
+      // /api/v1/auth/login is limited to 5 attempts per minute per IP and Playwright
+      // retries a failing test once, so logging in per attempt spends the budget and
+      // produces "too many login attempts" rather than the failure being tested. The
+      // cookie is written once and reused, exactly as a returning admin would.
+      const cookie = process.env.PLAYWRIGHT_ADMIN_COOKIE ?? ""
+      if (cookie) {
+        const url = new URL("/", baseURL)
+        await page.context().addCookies([
+          {
+            name: "webino_auth_token",
+            value: cookie,
+            domain: url.hostname,
+            path: "/",
+            httpOnly: true,
+            sameSite: "Lax",
+          },
+        ])
+      } else {
+      await page.goto("/login", { waitUntil: "domcontentloaded" })
+      // The login form's fields carry stable ids; the visible labels are translated,
+      // so matching on label text tied the spec to the current locale.
+      await expect(page.locator("#email")).toBeVisible({ timeout: 20_000 })
+      await page.locator("#email").fill(email!)
+      await page.locator("#password").fill(password!)
+      // A click before hydration submits nothing and looks exactly like bad
+      // credentials, so wait until the document is fully loaded first.
       await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 30_000 })
-      await expect(burger).toBeEnabled()
-      await burger.tap()
-    }
 
-    await expect(drawer).toBeVisible({ timeout: 15_000 })
+      const submitted = page
+        .waitForURL(/\/dashboard|\/account\/change-password/, { timeout: 30_000 })
+        .then(() => "navigated")
+        .catch(() => "timeout")
 
-    // The mobile search lives inside the drawer and must accept typing — this is a
-    // real input assertion, not a presence check.
-    const search = drawer.locator('input[type="search"], input[type="text"]').first()
-    await expect(search, "the drawer rendered no search input").toBeVisible({ timeout: 10_000 })
-    await search.tap()
-    await search.fill("عسل")
-    await expect(search).toHaveValue("عسل")
-
-    expectNoBrowserProblems(problems)
-  })
-
-  test("mobile viewport does not overflow horizontally", async ({ page }) => {
-    await reachable(page)
-
-    // A horizontal scrollbar on a 390px phone is a real layout defect on this theme.
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow, `page is ${overflow}px wider than the viewport`).toBeLessThanOrEqual(1)
-  })
-})
-
-test.describe("classic storefront — builder settings", () => {
-  /**
-   * The theme is only genuinely editable if the dashboard can change a widget's
-   * setting and the storefront then shows the new value. This drives that loop
-   * against the real editor: open the home page in the builder, edit the banner
-   * widget's text field, save, and confirm the public page changed.
-   */
-  test("editing a widget setting in the builder reaches the storefront", async ({ page }) => {
-    const email = process.env.PLAYWRIGHT_ADMIN_EMAIL
-    const password = process.env.PLAYWRIGHT_ADMIN_PASSWORD
-    // No skip. The gate provisions this admin in the throwaway database and passes
-    // the credentials into the browser container, so their absence is a harness
-    // failure — and a skip there is what let this requirement go untested.
-    expect(
-      email && password,
-      "PLAYWRIGHT_ADMIN_EMAIL / PLAYWRIGHT_ADMIN_PASSWORD were not provided to the browser job",
-    ).toBeTruthy()
-
-    await page.goto("/login", { waitUntil: "domcontentloaded" })
-    // The login form's fields carry stable ids; the visible labels are translated,
-    // so matching on label text tied the spec to the current locale.
-    await expect(page.locator("#email")).toBeVisible({ timeout: 20_000 })
-    await page.locator("#email").fill(email!)
-    await page.locator("#password").fill(password!)
-    // A click before hydration submits nothing and looks exactly like bad
-    // credentials, so wait until the document is fully loaded first.
-    await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 30_000 })
-
-    const submitted = page
-      .waitForURL(/\/dashboard|\/account\/change-password/, { timeout: 30_000 })
-      .then(() => "navigated")
-      .catch(() => "timeout")
-
-    await page.locator('form button[type="submit"]').first().click()
-
-    // The seeded admin is created with `password_must_change`, so a correct login
-    // lands on the forced password change first. That is the product's real
-    // behaviour, not a detour to route around: complete it, then continue as the
-    // user would. Waiting only for /dashboard here is what failed.
-    if ((await submitted) !== "navigated") {
-      const body = (await page.locator("body").innerText().catch(() => "")).slice(0, 400)
-      throw new Error(
-        `login did not navigate away from ${page.url()}. Body said: ${body.replace(/\s+/g, " ")}`,
-      )
-    }
-
-    if (/\/account\/change-password/.test(page.url())) {
-      // The form's fields carry stable ids: current_password, password,
-      // password_confirmation.
-      const next = process.env.PLAYWRIGHT_ADMIN_NEW_PASSWORD ?? "password2"
-      await page.locator("#current_password").fill(password!)
-      await page.locator("#password").fill(next)
-      await page.locator("#password_confirmation").fill(next)
       await page.locator('form button[type="submit"]').first().click()
 
-      // The page navigates to /setup when the tenant's setup is not complete and
-      // to /dashboard when it is — both are correct, and the seeded tenant is the
-      // former. Waiting only for /dashboard is what failed.
-      // Both branches resolve: an uncaught waitForURL rejection would surface as a
-      // bare TimeoutError before the diagnostic below could run.
-      const settled = await Promise.race([
-        page
-          .waitForURL(/\/dashboard(\/|$)|\/setup(\/|$)/, { timeout: 30_000 })
-          .then(() => "navigated")
-          .catch(() => "timeout"),
-        page.waitForTimeout(31_000).then(() => "timeout"),
-      ])
-
-      if (settled !== "navigated") {
-        // Report what the page actually says instead of a bare timeout: the form may
-        // have refused the new password, or the session may not have been established
-        // by the API at all.
+      // The seeded admin is created with `password_must_change`, so a correct login
+      // lands on the forced password change first. That is the product's real
+      // behaviour, not a detour to route around: complete it, then continue as the
+      // user would. Waiting only for /dashboard here is what failed.
+      if ((await submitted) !== "navigated") {
         const body = (await page.locator("body").innerText().catch(() => "")).slice(0, 400)
         throw new Error(
-          `the forced password change did not settle at ${page.url()}. Body said: ${body.replace(/\s+/g, " ")}`,
+          `login did not navigate away from ${page.url()}. Body said: ${body.replace(/\s+/g, " ")}`,
         )
       }
+
+      if (/\/account\/change-password/.test(page.url())) {
+        // The form's fields carry stable ids: current_password, password,
+        // password_confirmation.
+        const next = process.env.PLAYWRIGHT_ADMIN_NEW_PASSWORD ?? "password2"
+        await page.locator("#current_password").fill(password!)
+        await page.locator("#password").fill(next)
+        await page.locator("#password_confirmation").fill(next)
+        await page.locator('form button[type="submit"]').first().click()
+
+        // The page navigates to /setup when the tenant's setup is not complete and
+        // to /dashboard when it is — both are correct, and the seeded tenant is the
+        // former. Waiting only for /dashboard is what failed.
+        // Both branches resolve: an uncaught waitForURL rejection would surface as a
+        // bare TimeoutError before the diagnostic below could run.
+        const settled = await Promise.race([
+          page
+            .waitForURL(/\/dashboard(\/|$)|\/setup(\/|$)/, { timeout: 30_000 })
+            .then(() => "navigated")
+            .catch(() => "timeout"),
+          page.waitForTimeout(31_000).then(() => "timeout"),
+        ])
+
+        if (settled !== "navigated") {
+          // Report what the page actually says instead of a bare timeout: the form may
+          // have refused the new password, or the session may not have been established
+          // by the API at all.
+          const body = (await page.locator("body").innerText().catch(() => "")).slice(0, 400)
+          throw new Error(
+            `the forced password change did not settle at ${page.url()}. Body said: ${body.replace(/\s+/g, " ")}`,
+          )
+        }
+      }
+
     }
 
     // The theme editor is a real, registered settings panel. (Note: there is no
