@@ -19,6 +19,13 @@ on:
       - "backend/tests/**"
       - "backend/routes/**"
       - "backend/config/**"
+      # The gate *runs* these (12 call sites): junit-comment.py builds the backend
+      # comment, compare-failures.py decides regressions, publish-e2e.py decides the
+      # browser verdict, reclaim-workspace.sh repairs the runner. A change to any of
+      # them changes the gate's verdict, so it must be able to trigger the gate —
+      # otherwise a fix to the comparison logic is never exercised by it.
+      - "scripts/ci/**"
+      - "scripts/audit/**"
       - ".github/workflows/test-server-gate.yml"
   workflow_dispatch:
 
