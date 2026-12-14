@@ -794,6 +794,11 @@ jobs:
             echo "APP_KEY=base64:$(openssl rand -base64 32)"
             echo "APP_DEBUG=true"
             echo "APP_URL=http://127.0.0.1:3080"
+            # The browser talks to the storefront origin, but the API is reached
+            # through Next's rewrite and sees a different host, so a cookie-auth
+            # mutation (the forced password change) failed the Origin check with
+            # "Invalid Origin". This is the product's own supported allowlist.
+            echo "CORS_ALLOWED_ORIGINS=http://127.0.0.1:3080,http://localhost:3080"
             echo "DB_CONNECTION=sqlite"
             echo "DB_DATABASE=/app/database/e2e.sqlite"
             # NOT array. KernelServiceProvider::boot() calls
@@ -1204,6 +1209,14 @@ jobs:
             echo "::error::playwright client ${RESOLVED:-unknown} does not match image $IMAGE_VERSION — every spec would fail to launch a browser"
             MISMATCH=1
           fi
+
+          # The login route is limited to 5 attempts per minute per IP, and the spec
+          # retries once. The probe below spends attempts too. Clearing the limiter
+          # between runs is what a fresh minute would do, and it is scoped to the
+          # throwaway database's cache rather than disabling the limit.
+          docker run --rm --env-file "$RUNNER_TEMP/e2e.env" -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            php artisan tinker --execute='foreach (["127.0.0.1", "admin@example.com"] as $k) { \Illuminate\Support\Facades\RateLimiter::clear($k); }' \
+            > /dev/null 2>&1 || true
 
           echo "=== can the seeded admin actually log in through the storefront? ==="
           docker run --rm --network host -v "$PWD:/src" -w /src "$PW_IMAGE" \
