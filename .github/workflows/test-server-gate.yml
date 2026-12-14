@@ -738,6 +738,41 @@ jobs:
           test -n "$NODE" || { echo "no node found under /opt"; exit 1; }
           echo "$(dirname "$NODE")" >> "$GITHUB_PATH"
 
+      # This job needs its own vendor/: the duplicate unhardened step removed
+      # earlier was this job's *only* Composer install, so `artisan` then died on a
+      # missing /app/vendor/autoload.php. Same hardened form as the backend job:
+      # durable cache, direct exit status, lock must be unchanged afterwards.
+      - name: Composer install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/composer.log"
+          mkdir -p "$RUNNER_TEMP/composer-cache"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e COMPOSER_HOME=/tmp/composer \
+            -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
+            -v "$PWD/backend:/app" -w /app \
+            -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            "$PHP_IMAGE" \
+            composer install --no-interaction --prefer-dist --no-progress > "$LOG" 2>&1
+          CODE=$?
+          tail -20 "$LOG"
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error::composer install failed — publishing the full log"
+            jq -Rs '{body: ("<!-- composer-failed -->\n```\n" + . + "\n```")}' "$LOG" \
+              > "$RUNNER_TEMP/c.json" 2>/dev/null \
+              && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+                   -H "Accept: application/vnd.github+json" \
+                   "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                   --data @"$RUNNER_TEMP/c.json" -o /dev/null -w "composer comment=%{http_code}\n"
+            exit 1
+          fi
+          git diff --exit-code backend/composer.lock \
+            || { echo "::error::composer.lock was modified during install"; exit 1; }
+
       - name: Create the throwaway database
         run: |
           # sqlite is already the default connection (config/database.php), so this
