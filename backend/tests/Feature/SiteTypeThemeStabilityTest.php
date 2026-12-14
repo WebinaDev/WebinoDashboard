@@ -20,8 +20,7 @@ class SiteTypeThemeStabilityTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @test */
-    public function a_new_shop_site_gets_classic(): void
+    public function test_a_new_shop_site_gets_classic(): void
     {
         $tenant = $this->createTenant([
             'setup_completed' => false,
@@ -37,8 +36,7 @@ class SiteTypeThemeStabilityTest extends TestCase
         $this->assertSame('ecommerce', $tenant->site_type_slug);
     }
 
-    /** @test */
-    public function a_new_coffee_site_gets_the_shop_theme(): void
+    public function test_a_new_coffee_site_gets_the_shop_theme(): void
     {
         $tenant = $this->createTenant([
             'setup_completed' => false,
@@ -53,8 +51,7 @@ class SiteTypeThemeStabilityTest extends TestCase
         $this->assertSame('shop-classic', $tenant->active_theme_slug);
     }
 
-    /** @test */
-    public function re_applying_the_same_site_type_does_not_change_an_existing_theme(): void
+    public function test_re_applying_the_same_site_type_does_not_change_an_existing_theme(): void
     {
         $tenant = $this->createTenant([
             'site_type_slug' => 'ecommerce',
@@ -73,8 +70,7 @@ class SiteTypeThemeStabilityTest extends TestCase
         );
     }
 
-    /** @test */
-    public function a_live_site_keeps_its_chosen_theme_even_when_it_is_not_the_default(): void
+    public function test_a_live_site_keeps_its_chosen_theme_even_when_it_is_not_the_default(): void
     {
         // A merchant picked a non-default but valid shop theme.
         $tenant = $this->createTenant([
@@ -89,8 +85,7 @@ class SiteTypeThemeStabilityTest extends TestCase
         $this->assertSame('ecommerce-default', $tenant->refresh()->active_theme_slug);
     }
 
-    /** @test */
-    public function an_existing_theme_that_is_invalid_for_the_new_type_is_replaced(): void
+    public function test_an_existing_theme_that_is_invalid_for_the_new_type_is_replaced(): void
     {
         // Re-typing a resume site as a shop *should* move it off a resume theme:
         // that theme cannot render a storefront at all.
@@ -106,8 +101,7 @@ class SiteTypeThemeStabilityTest extends TestCase
         $this->assertSame('shop-classic', $tenant->refresh()->active_theme_slug);
     }
 
-    /** @test */
-    public function applying_a_site_type_never_seeds_demo_content_onto_a_live_site(): void
+    public function test_applying_a_site_type_never_seeds_demo_content_onto_a_live_site(): void
     {
         // Guard the "no destructive / no seeding on production" requirement at the
         // unit level: a completed site is not auto-seedable, so the demo seeder
@@ -125,20 +119,30 @@ class SiteTypeThemeStabilityTest extends TestCase
         );
     }
 
-    /** @test */
-    public function the_demo_seeder_is_disabled_outright_in_production(): void
+    public function test_the_demo_seeder_is_disabled_outright_in_production(): void
     {
         // Explicit hard stop: even a half-configured site must not receive demo
         // rows on the production database.
-        app()->detectEnvironment(fn () => 'production');
+        //
+        // Set the env bucket directly rather than through detectEnvironment(): that
+        // helper also re-derives the env from argv and writes it to the shared app
+        // instance, and nothing restores it afterwards. Since this test now actually
+        // runs (the @test annotation was ignored by PHPUnit 12, so none of the seven
+        // did), a leaked production env would make every later test in this process
+        // behave as production. The bucket is what shouldAutoSeed() reads.
+        $this->app['env'] = 'production';
+        try {
 
-        $tenant = $this->createTenant([
-            'setup_completed' => false,
-            'site_type_slug' => null,
-            'business_type_slug' => null,
-            'active_theme_slug' => null,
-        ]);
+            $tenant = $this->createTenant([
+                'setup_completed' => false,
+                'site_type_slug' => null,
+                'business_type_slug' => null,
+                'active_theme_slug' => null,
+            ]);
 
-        $this->assertFalse(app(SiteTypeDemoSeeder::class)->shouldAutoSeed($tenant));
+            $this->assertFalse(app(SiteTypeDemoSeeder::class)->shouldAutoSeed($tenant));
+        } finally {
+            $this->app['env'] = 'testing';
+        }
     }
 }
