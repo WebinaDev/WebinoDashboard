@@ -423,7 +423,11 @@ function PriceChart({ slug }: { slug: string }) {
     let alive = true
     void quietApi<{ data?: { points?: PricePoint[] } }>(`/api/v1/public/catalog/items/${encodeURIComponent(slug)}/price-history`).then((res) => {
       if (!alive) return
-      const rows = res.data?.data?.points
+      // `QuietResult` is a union: the payload only exists when `ok` is true. Reading
+      // `.data` first is a type error and, worse, would treat a failed request as an
+      // empty history — the chart would then be hidden for a network error rather than
+      // for having no data, which is the difference between "unknown" and "none".
+      const rows = res.ok ? res.data?.data?.points : null
       setPoints(Array.isArray(rows) ? rows : [])
     })
     return () => {
