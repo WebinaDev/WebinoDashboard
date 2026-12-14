@@ -1166,19 +1166,21 @@ jobs:
           PW_PREFIX="$RUNNER_TEMP/pw-client"
           rm -rf "$PW_PREFIX" && mkdir -p "$PW_PREFIX"
           docker run --rm --network host -v "$PW_PREFIX:/pw-client" "$PW_IMAGE" \
-            npm i --prefix /pw-client "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund
-          LINK_EXIT=$?
-          echo "=== npm i EXIT=$LINK_EXIT ==="
-          RESOLVED="$(docker run --rm -v "$PW_PREFIX:/pw-client" "$PW_IMAGE" \
-            node -e 'console.log(require("/pw-client/node_modules/@playwright/test/package.json").version)' 2>/dev/null)"
-          echo "aligned client: ${RESOLVED:-unknown} (image $IMAGE_VERSION)"
-          if [ "${RESOLVED:-}" != "$IMAGE_VERSION" ]; then
+            npm i --prefix /pw-client "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund 2>&1 | tail -3 || true
+          # Resolution is a script, not a heredoc: it tries the scratch install, then the
+          # image's own global client, then the checkout, and reports every candidate with
+          # its version. The inline version could not tell "install failed" apart from
+          # "install shadowed", which is how this job reported the same mismatch twice.
+          LINK_OK=0
+          docker run --rm -v "$PWD:/src" -v "$PW_PREFIX:/pw-client" -w /src "$PW_IMAGE" \
+            node scripts/ci/pw-client.mjs --want "$IMAGE_VERSION" --scratch /pw-client --src /src --link \
+            || LINK_OK=$?
+          echo "=== pw-client exit=$LINK_OK ==="
+          if [ "$LINK_OK" != "0" ]; then
             # npm cannot reach the registry from this runner sometimes. That must not
             # abort the run before the specs and before the publisher: try the suite
             # with whatever client version the image or lock already provides.
-            echo "::warning::client alignment failed — continuing with the installed client"
-          else
-            echo "PW_CLIENT_PREFIX=$PW_PREFIX" >> "$GITHUB_ENV"
+            echo "::warning::no client matching the image — continuing with the installed one"
           fi
           echo "=== is the storefront still listening on the host? ==="
           ss -ltnp 2>/dev/null | grep -E ":(3080|$API_PORT)\b" || netstat -ltn 2>/dev/null | grep -E ":(3080|$API_PORT)\b" || echo "no listener seen"
@@ -1214,19 +1216,11 @@ jobs:
             '
           # Confirm the client is the image's version before spending the spec
           # budget on a mismatch that fails every test in ~4ms.
-          # With a usable scratch prefix the aligned client is what the run will use, so
-          # that is what must be checked. Falling back to the checked-out client is only
-          # correct when there is no prefix.
-          if [ -n "${PW_CLIENT_PREFIX:-}" ]; then
-            RESOLVED="$(docker run --rm -v "$PW_CLIENT_PREFIX:/pw-client" "$PW_IMAGE" \
-              node -e 'console.log(require("/pw-client/node_modules/@playwright/test/package.json").version)' 2>/dev/null)"
-            CLIENT_SOURCE="aligned prefix"
-          else
-            RESOLVED="$(docker run --rm -v "$PWD:/src" -w /src "$PW_IMAGE" \
-              node -e 'console.log(require("@playwright/test/package.json").version)' 2>/dev/null)"
-            CLIENT_SOURCE="checked-out node_modules"
-          fi
-          echo "resolved @playwright/test: ${RESOLVED:-unknown} from $CLIENT_SOURCE (image $IMAGE_VERSION)"
+          # The resolver links the matching client into the checkout when it finds one,
+          # so the client the run will actually load is the one in the checkout now.
+          RESOLVED="$(docker run --rm -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            node -e 'console.log(require("@playwright/test/package.json").version)' 2>/dev/null)"
+          echo "resolved @playwright/test: ${RESOLVED:-unknown} (image $IMAGE_VERSION)"
           MISMATCH=0
           if [ "${RESOLVED:-}" != "$IMAGE_VERSION" ]; then
             echo "::error::playwright client ${RESOLVED:-unknown} does not match image $IMAGE_VERSION — every spec would fail to launch a browser"
@@ -1271,23 +1265,11 @@ jobs:
             echo "skipping the spec run: the Playwright client does not match the image" | tee "$RUNNER_TEMP/e2e.log"
             SPEC_EXIT=1
           else
-            if [ -n "${PW_CLIENT_PREFIX:-}" ]; then
-              # The config and the specs come from the checkout; the client and its
-              # browser build come from the aligned prefix. `-w /src` keeps relative
-              # paths (playwright.e2e.config.ts, e2e/) resolving as written.
-              docker run --rm --network host \
-                --env-file "$RUNNER_TEMP/e2e.env" \
-                -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
-                -e NODE_PATH=/pw-client/node_modules \
-                -v "$PWD:/src" -v "$PW_CLIENT_PREFIX:/pw-client" -w /src "$PW_IMAGE" \
-                node /pw-client/node_modules/@playwright/test/cli.js test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts
-            else
-              docker run --rm --network host \
-                --env-file "$RUNNER_TEMP/e2e.env" \
-                -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
-                -v "$PWD:/src" -w /src "$PW_IMAGE" \
-                npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts
-            fi
+            docker run --rm --network host \
+              --env-file "$RUNNER_TEMP/e2e.env" \
+              -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+              -v "$PWD:/src" -w /src "$PW_IMAGE" \
+              npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts
             SPEC_EXIT=$?
           fi
           echo "=== playwright EXIT=$SPEC_EXIT ==="
