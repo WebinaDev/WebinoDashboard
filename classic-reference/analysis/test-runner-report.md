@@ -420,6 +420,29 @@ a truncated `FinancialReportExportTest`. That is how the previous comment was bu
 by scraping `FAILED Tests\…` out of PHPUnit's console output — and it is why the
 numbers in it cannot be trusted. The JUnit report is now the only source.
 
+### Per-test diff repeated, and what the gate now shows
+
+The per-test comparison was reproduced on `90143e3` and `28e4486`: 0 regressions,
+2 fixed, 174 identical each time. Three further runs in a row then exposed two
+infrastructure defects and one genuine code defect — each reported as its own
+failure rather than hidden in a count:
+
+| Run | Commit | Result |
+| --- | --- | --- |
+| 49259135049 | `90143e3` | Backend ✓, diff ✓ (0 regressions), **Frontend ✗** — a real TS error in the price chart (`QuietResult` read without narrowing), fixed in `28dfe7c` and verified locally with the project's `tsc` (0 errors), builder suite 137/137, guards at baseline, eslint 0 on all touched files |
+| 49265429343 | `28e4486` | Backend ✓, Frontend ✓, diff ✓, **Browser ✗** — client mismatch again, root cause: the spec step runs with `working-directory: frontend`, so `$PWD:/src` mounts `frontend/`, and the resolver at the repo root was not inside the mount; also the mismatch branch `tee`d the same log the outer pipe was writing, which is why the published log was 60 KB of NUL bytes instead of the alignment output. Both fixed in `80e889d` |
+| 49274485178 | `80e889d` | Backend ✓, Frontend ✓, diff ✓ (1 reported regression, see below), **all four jobs killed at 11:43:39 by `No space left on device`** — the runner's own worker process died writing its log. Disk readings across runs: 92% → 97% → 95% (2.6 GB free). Cause: the base tree (a second full `backend/` with `vendor/`) was never removed after the diff job. Cleanup added in `65cf631` (base tree + JUnit files at job end, plus a bounded reclaim in the workspace script when free space < 5 GiB) |
+
+The 1 regression reported in the last run was
+`Tests\Feature\MarketplaceDigikalaTest::test_keys_generation_and_token_issue_from_encrypted_code`:
+the Backend job ran the same suite on the same commit and it **passed** there
+(174 failed vs 175 in the diff job's branch run), and the branch touches neither
+digikala nor openssl. It is a flake, most probably from RSA key generation under
+disk pressure. It is not declared harmless: the comparator now prints the failure
+message for every regression (`failure_text()` reads the JUnit element text, not
+just the `message` attribute, which is why all reasons used to be blank), so if it
+repeats the next comment will say how it failed.
+
 ### Browser job, run 49252661305
 
 That job did **not** fail a spec. It refused to run:
