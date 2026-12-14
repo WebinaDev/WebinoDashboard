@@ -350,6 +350,25 @@ only `vendor`, `node_modules`, `.next` and `.turbo` are removed, all of them the
 job's own build output. Its process cleanup matches on `/proc/<pid>/cwd`, so it
 stops only servers inside this workspace — verified with a decoy outside it.
 
+## Confirmation run on the final SHA
+
+The results above were reproduced on the final commit by dispatching the workflow
+directly (the docs-only commit that followed did not touch the trigger paths), so
+the numbers belong to the final SHA and not to the one before it:
+
+`gh workflow run test-server-gate.yml --ref arena/4624cbfa-webinodashboard` →
+run **49247235395** on **`2407f60`**, `workflow_dispatch`, matching the local HEAD.
+
+| Job | Result |
+| --- | --- |
+| Backend (phpunit, isolated sqlite) | ✓ — 918 passed, 174 failed (5876 assertions) |
+| Frontend (typecheck, tests, build) | ✓ |
+| Backend (base vs branch full-suite diff) | ✓ — 0 regressions, 2 fixed (57 base → 55 branch) |
+| Browser (Playwright, desktop + mobile) | ✓ — **11 passed, 0 failed, 0 skipped** (36.7s) |
+
+Focused suites: 43 passed, 146 assertions. Identical counts to the run above, on
+the final commit.
+
 ## Outstanding
 
 Nothing on the acceptance list for this branch. The remaining backend failures are
