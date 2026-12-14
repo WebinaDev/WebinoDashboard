@@ -124,10 +124,64 @@ class E2eSeedStorefrontGuardTest extends TestCase
         // A disposable sqlite path, but the app declares itself production: the
         // guard must still refuse, because APP_ENV is the operator's statement of
         // intent about this database.
-        $this->app->detectEnvironment(fn () => 'production');
+        //
+        // The env bucket is what `environment()` reads; detectEnvironment() would
+        // also re-derive it from argv, so set the bucket directly and restore it.
+        $this->app['env'] = 'production';
+        try {
+            $this->artisan('webino:e2e-seed-storefront')
+                ->expectsOutputToContain('Refusing to seed a storefront')
+                ->assertExitCode(1);
+        } finally {
+            $this->app['env'] = 'testing';
+        }
+    }
+
+    /**
+     * The storefront must not label a rial price as rial while showing a tenth of it.
+     *
+     * The seeder sets the tenant to IRR and stamps every fixture `currency=IRR`, and
+     * the storefront converts product rows into the *public catalog's*
+     * `currency_display.currency` — which comes from `shop.general.currency` (default
+     * IRT), not from the tenant. Without the alignment the catalog reports IRT, the
+     * mapper divides every price by ten, and `/api/v1/public/tenant` still labels the
+     * result «ریال»: the variable product's 1,750,000 ریال variant rendered as
+     * 175,000 ریال. The browser spec asserts the exact price, so this pins the fixture
+     * half of that contract.
+     */
+    public function test_the_fixture_aligns_shop_currency_with_the_tenant(): void
+    {
+        // `db:seed` creates the single tenant (domain localhost, no theme/activations);
+        // the command reuses it, so the fixture state starts from that row.
+        $tenant = Tenant::query()->create([
+            'name' => 'Demo tenant',
+            'slug' => 'demo',
+            'domain' => 'localhost',
+            'license_key' => 'dev-license',
+            'setup_completed' => false,
+            'store_display_name' => null,
+            'default_currency' => 'IRT',
+        ]);
+
+        // Sanity: the general settings default is what the bug was about.
+        $this->assertSame('IRT', \App\Services\Shop\ShopSettings::getGeneral($tenant->id)['currency']);
 
         $this->artisan('webino:e2e-seed-storefront')
-            ->expectsOutputToContain('Refusing to seed a storefront')
-            ->assertExitCode(1);
+            ->expectsOutputToContain('store display currency: IRR')
+            ->assertExitCode(0);
+
+        $tenant->refresh();
+        $this->assertSame('IRR', $tenant->default_currency);
+        $this->assertSame(
+            'IRR',
+            \App\Services\Shop\ShopSettings::getGeneral($tenant->id)['currency'],
+            'the storefront reads the catalog currency from shop.general; it must match the tenant',
+        );
+        // The tenant display name travels with the save so the storefront shows the
+        // same name as the dashboard rather than the default empty string.
+        $this->assertSame(
+            (string) $tenant->store_display_name,
+            \App\Services\Shop\ShopSettings::getGeneral($tenant->id)['store_display_name'],
+        );
     }
 }
