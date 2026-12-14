@@ -1,4 +1,5 @@
 import type { ResolvedSiteRoute } from "@/kernel/types"
+import { ABOUT_SLUGS, BRAND_SLUGS, CONTACT_SLUGS, FAQ_SLUGS } from "@/kernel/native-page-slugs"
 import { notFound } from "next/navigation"
 import { fetchPublicItem } from "@/kernel/public-content"
 import { getServerTranslations } from "@/lib/server-translations"
@@ -35,11 +36,6 @@ type CmsPage = {
   lang?: string | null
   ab?: { id: number; split: number; variant?: { document?: unknown } } | null
 }
-
-const FAQ_SLUGS = new Set(["faq", "faqs", "سوالات-متداول", "پرسش-های-متداول"])
-const CONTACT_SLUGS = new Set(["contact", "contact-us", "تماس-با-ما", "ارتباط-با-ما"])
-const ABOUT_SLUGS = new Set(["about", "about-us", "درباره-ما", "درباره"])
-const BRAND_SLUGS = new Set(["logo", "logos", "brand", "brand-identity", "هویت-بصری", "لوگو", "لوگوها"])
 
 /** Collect raw HTML from imported (Elementor) builder documents so FAQ pairs can be parsed. */
 function documentHtml(doc: unknown): string {
