@@ -48,6 +48,7 @@ class StaffRouteGateTest extends TestCase
         'api/v1/payments/intent',
         'api/v1/payments/offline',
         'api/v1/cart/lines/{line}',
+        'api/v1/cart/packages/{package}',
         'api/v1/public/academy/{slug}/enroll',
         'api/v1/checkout/config',
         'api/v1/checkout/session',
