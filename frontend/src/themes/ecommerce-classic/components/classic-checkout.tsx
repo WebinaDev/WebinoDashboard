@@ -129,7 +129,7 @@ function ClassicCheckoutLegacy() {
   const [note, setNote] = useState("")
   const [coupon, setCoupon] = useState("")
   const [couponPreview, setCouponPreview] = useState<CouponPreview | null>(null)
-  const [guestPackagePreview, setGuestPackagePreview] = useState<{ key: string; discount_minor: number; title?: string | null } | null>(null)
+  const [guestPackagePreview, setGuestPackagePreview] = useState<{ key: string; discount_minor: number; subtotal_minor: number; title?: string | null } | null>(null)
   const [recipient, setRecipient] = useState("")
   const [nationalId, setNationalId] = useState("")
   const [rates, setRates] = useState<Rate[]>([])
@@ -174,13 +174,14 @@ function ClassicCheckoutLegacy() {
   )
   const lines = isGuestSession ? guestLines : (cart?.items ?? [])
   const pricing = isGuestSession ? undefined : cart?.pricing
-  const subtotal = pricing?.subtotal_minor ?? lines.reduce((sum, line) => sum + line.product.price_minor * line.quantity, 0)
-  const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const guestPackageQuoteKey = guestLines.map((line) => `${line.id}:${line.variantId ?? 0}:${line.quantity}`).join("|")
+  const guestPackageMatches = isGuestSession && guestPackagePreview?.key === guestPackageQuoteKey
+  const serverGuestSubtotal = guestPackageMatches ? guestPackagePreview?.subtotal_minor : undefined
+  const subtotal = pricing?.subtotal_minor ?? serverGuestSubtotal ?? lines.reduce((sum, line) => sum + line.product.price_minor * line.quantity, 0)
+  const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const couponPreviewMatches = couponPreview?.code.toLowerCase() === coupon.trim().toLowerCase() && coupon.trim() !== ""
   const couponDiscount = couponPreviewMatches ? Math.min(subtotal, Math.max(0, couponPreview?.discount_minor ?? 0)) : 0
   const membershipDiscount = !isGuestSession && auth === "auth" ? Math.max(0, cart?.membership_discount?.discount_minor ?? 0) : 0
-  const guestPackageMatches = isGuestSession && guestPackagePreview?.key === guestPackageQuoteKey
   const packageDiscountRaw = isGuestSession
     ? (guestPackageMatches ? guestPackagePreview?.discount_minor ?? 0 : 0)
     : Math.max(0, cart?.package_discount_minor ?? cart?.package_discount?.discount_minor ?? 0)
@@ -230,7 +231,8 @@ function ClassicCheckoutLegacy() {
     let live = true
     const timer = window.setTimeout(() => {
       void quietApi<{
-        data?: { package_discount_minor?: number; package_discount?: { title?: string | null } | null }
+        data?: { subtotal_minor?: number; package_discount_minor?: number; package_discount?: { title?: string | null } | null }
+        subtotal_minor?: number
         package_discount_minor?: number
         package_discount?: { title?: string | null } | null
       }>("/api/v1/public/packages/quote", {
@@ -248,6 +250,7 @@ function ClassicCheckoutLegacy() {
         setGuestPackagePreview({
           key: guestPackageQuoteKey,
           discount_minor: Math.max(0, Number(quote.package_discount_minor) || 0),
+          subtotal_minor: Math.max(0, Number(quote.subtotal_minor) || 0),
           title: quote.package_discount?.title ?? null,
         })
       })

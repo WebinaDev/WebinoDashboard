@@ -40,6 +40,7 @@ import {
 } from "./storefront-chrome"
 import { quietApi } from "./session"
 import { useCatalog } from "./use-catalog"
+import { usePublicPackageQuote } from "./use-packages"
 import { useProductSeed } from "./product-seed"
 import { sanitizeBuilderHtml } from "@/builder/render/sanitize-html"
 import { useIsClassicSkin } from "../render/runtime"
@@ -551,6 +552,9 @@ function CartEmptyState() {
 function CartSummary({
   itemsTotal,
   discount,
+  membershipDiscount = 0,
+  packageDiscount = 0,
+  packageLabel = "تخفیف پکیج",
   total,
   checkoutHref,
   checkoutLabel,
@@ -559,6 +563,9 @@ function CartSummary({
 }: {
   itemsTotal: number
   discount: number
+  membershipDiscount?: number
+  packageDiscount?: number
+  packageLabel?: string
   total: number
   checkoutHref: string
   checkoutLabel: string
@@ -578,6 +585,18 @@ function CartSummary({
           <div className="is-discount">
             <dt>تخفیف کالاها</dt>
             <dd>{money(discount)}</dd>
+          </div>
+        ) : null}
+        {membershipDiscount > 0 ? (
+          <div className="is-discount">
+            <dt>تخفیف عضویت</dt>
+            <dd>{money(membershipDiscount)}</dd>
+          </div>
+        ) : null}
+        {packageDiscount > 0 ? (
+          <div className="is-discount">
+            <dt>{packageLabel}</dt>
+            <dd>{money(packageDiscount)}</dd>
           </div>
         ) : null}
         <div className="is-total">
@@ -624,6 +643,12 @@ function DefaultStorefrontCart() {
   const [pendingQty, setPendingQty] = useState<Record<string, number>>({})
   const lines = cart?.items ?? []
   const pricing = cart?.pricing
+  const guestQuoteItems = useMemo(() => local.map((line) => ({
+    product_id: Number(line.productId) || 0,
+    product_variant_id: line.variantId ?? null,
+    quantity: line.qty,
+  })), [local])
+  const guestPackageQuote = usePublicPackageQuote(guestQuoteItems, auth === "guest")
 
   if (auth === "loading") {
     return <div className="sf-card p-8 text-center text-sm text-muted-foreground">{t("loading")}</div>
@@ -631,12 +656,18 @@ function DefaultStorefrontCart() {
 
   if (auth === "auth") {
     if (!lines.length) return <CartEmptyState />
-    const total = pricing?.subtotal_minor ?? lines.reduce((sum, line) => sum + line.product.price_minor * line.quantity, 0)
+    const subtotal = pricing?.subtotal_minor ?? lines.reduce((sum, line) => sum + line.product.price_minor * line.quantity, 0)
     const discount = lines.reduce((sum, line) => {
       const { price, regular } = serverLinePrice(cart, line)
       return sum + (regular > price ? (regular - price) * line.quantity : 0)
     }, 0)
-    const itemsTotal = total + discount
+    const membershipDiscount = Math.min(Math.max(0, cart?.membership_discount?.discount_minor ?? 0), subtotal)
+    const packageDiscountRaw = Math.max(0, cart?.package_discount_minor ?? cart?.package_discount?.discount_minor ?? 0)
+    const packageDiscount = Math.min(packageDiscountRaw, Math.max(0, subtotal - membershipDiscount))
+    const packageLabel = cart?.package_discount?.label
+      || (cart?.package_discount?.title ? `تخفیف پکیج «${cart.package_discount.title}»` : "تخفیف پکیج")
+    const total = Math.max(0, subtotal - membershipDiscount - packageDiscount)
+    const itemsTotal = subtotal + discount
     const count = lines.reduce((sum, line) => sum + line.quantity, 0)
     return (
       <div className="sf-cart-page">
@@ -707,6 +738,9 @@ function DefaultStorefrontCart() {
           <CartSummary
             itemsTotal={itemsTotal}
             discount={discount}
+            membershipDiscount={membershipDiscount}
+            packageDiscount={packageDiscount}
+            packageLabel={packageLabel}
             total={total}
             checkoutHref="/checkout"
             checkoutLabel="ثبت سفارش"
@@ -729,9 +763,14 @@ function DefaultStorefrontCart() {
     )
   }
 
-  const total = local.reduce((sum, line) => sum + line.price * line.qty, 0)
+  const localSubtotal = local.reduce((sum, line) => sum + line.price * line.qty, 0)
   if (!local.length) return <CartEmptyState />
+  const subtotal = guestPackageQuote?.subtotal_minor ?? localSubtotal
   const discount = local.reduce((sum, line) => sum + (line.compare && line.compare > line.price ? (line.compare - line.price) * line.qty : 0), 0)
+  const packageDiscount = Math.min(Math.max(0, guestPackageQuote?.package_discount_minor ?? 0), subtotal)
+  const packageLabel = guestPackageQuote?.package_discount?.label
+    || (guestPackageQuote?.package_discount?.title ? `تخفیف پکیج «${guestPackageQuote.package_discount.title}»` : "تخفیف پکیج")
+  const total = Math.max(0, subtotal - packageDiscount)
   const count = local.reduce((sum, line) => sum + line.qty, 0)
   const checkoutHref = guestAllowed ? "/checkout" : `/login?next=${encodeURIComponent("/checkout")}`
   return (
@@ -793,8 +832,10 @@ function DefaultStorefrontCart() {
           })}
         </div>
         <CartSummary
-          itemsTotal={total + discount}
+          itemsTotal={subtotal + discount}
           discount={discount}
+          packageDiscount={packageDiscount}
+          packageLabel={packageLabel}
           total={total}
           checkoutHref={checkoutHref}
           checkoutLabel={guestAllowed ? "ثبت سفارش" : t("login_checkout")}

@@ -47,6 +47,18 @@ export type PublicPackage = {
   is_available: boolean
 }
 
+export type PublicPackageQuoteLine = {
+  product_id: number
+  product_variant_id?: number | null
+  quantity: number
+}
+
+export type PublicPackageQuote = {
+  package_discount_minor: number
+  package_discount: { title?: string | null; label?: string | null } | null
+  subtotal_minor: number
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 }
@@ -154,6 +166,59 @@ export function usePublicPackages(): { packages: PublicPackage[]; loading: boole
     }
   }, [])
   return { packages, loading }
+}
+
+/** Server-priced package preview for a guest's local cart. */
+export function usePublicPackageQuote(items: PublicPackageQuoteLine[], enabled = true): PublicPackageQuote | null {
+  const valid = items.every((item) => Number.isSafeInteger(item.product_id) && item.product_id > 0
+    && Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= 999
+    && (item.product_variant_id == null || (Number.isSafeInteger(item.product_variant_id) && item.product_variant_id > 0)))
+  const requestKey = enabled && valid && items.length > 0
+    ? items.map((item) => `${item.product_id}:${item.product_variant_id ?? 0}:${item.quantity}`).join("|")
+    : ""
+  const [quote, setQuote] = useState<{ key: string; value: PublicPackageQuote } | null>(null)
+
+  useEffect(() => {
+    if (!requestKey) return
+
+    let live = true
+    const requestItems = requestKey.split("|").map((part) => {
+      const [productId, variantId, quantity] = part.split(":").map(Number)
+      return {
+        product_id: productId,
+        product_variant_id: variantId > 0 ? variantId : null,
+        quantity,
+      }
+    })
+    const timer = window.setTimeout(() => {
+      void quietApi<unknown>("/api/v1/public/packages/quote", {
+        method: "POST",
+        json: { items: requestItems },
+      }).then((result) => {
+        if (!live || !result.ok) return
+        const outer = object(result.data)
+        const data = object(outer?.data) ?? outer
+        if (!data) return
+        const packageRow = object(data.package_discount)
+        const value: PublicPackageQuote = {
+          package_discount_minor: Math.max(0, Number(data.package_discount_minor ?? packageRow?.discount_minor) || 0),
+          package_discount: packageRow ? {
+            title: packageRow.title == null ? null : String(packageRow.title),
+            label: packageRow.label == null ? null : String(packageRow.label),
+          } : null,
+          subtotal_minor: Math.max(0, Number(data.subtotal_minor) || 0),
+        }
+        setQuote({ key: requestKey, value })
+      })
+    }, 120)
+
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+    }
+  }, [requestKey])
+
+  return quote?.key === requestKey ? quote.value : null
 }
 
 /** Seconds until the package offer expires; null means the merchant set no timer. */

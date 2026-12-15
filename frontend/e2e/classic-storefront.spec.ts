@@ -152,7 +152,11 @@ test.describe("classic storefront — public shop", () => {
     expect(amount, "the widget did not show the current API package total").toBe(bundle!.final_total_minor)
     await expect(widget.locator(".sc-pack__timer")).toContainText(/زمان باقی‌مانده/)
 
-    const button = widget.getByRole("button", { name: "افزودن پکیج نمونه" })
+    // Keep the locator anchored to the element while its accessible name changes
+    // through «در حال افزودن…» and «افزوده شد»; a role/name locator keyed to the
+    // initial CTA stops matching exactly when the assertion needs to observe success.
+    const button = widget.locator(".sc-pack__foot button.sc-btn")
+    await expect(button).toContainText("افزودن پکیج نمونه")
     await button.click()
     await expect(button).toContainText("افزوده شد", { timeout: 15_000 })
     const localLines = await page.evaluate(() => {
@@ -163,6 +167,11 @@ test.describe("classic storefront — public shop", () => {
     expect(localLines.map((line) => line.productId).sort()).toEqual(bundle!.items.map((item) => item.product_id).sort())
     expect(localLines.every((line) => line.qty === 1)).toBe(true)
     expect(localLines.some((line) => line.variantId === bundle!.items.find((item) => item.product_variant_id)?.product_variant_id)).toBe(true)
+
+    await page.goto(`${baseURL}/cart`, { waitUntil: "domcontentloaded" })
+    const packageDiscountRow = page.locator(".sfc-summary__row--discount").filter({ hasText: "تخفیف پکیج" })
+    await expect(packageDiscountRow, "the guest cart did not show its server-quoted package discount").toBeVisible({ timeout: 15_000 })
+    expect(amountOf(await packageDiscountRow.innerText())).toBeGreaterThan(0)
     expectNoBrowserProblems(problems)
   })
 
@@ -218,7 +227,8 @@ test.describe("classic storefront — public shop", () => {
     const headers = { Accept: "application/json", "X-Requested-With": "XMLHttpRequest", Origin: origin }
     const userResponse = await page.request.get(`${baseURL}/api/v1/auth/user`, { headers })
     expect(userResponse.status(), "the seeded signed-in user could not authenticate against the API").toBe(200)
-    const user = await userResponse.json() as { id?: number }
+    const userPayload = await userResponse.json() as { data?: { id?: number }; id?: number }
+    const user = userPayload.data ?? userPayload
     expect(Number(user.id), "the authenticated API response has no user id").toBeGreaterThan(0)
 
     // Clear any lines left by an E2E retry so the signed-in quote only represents

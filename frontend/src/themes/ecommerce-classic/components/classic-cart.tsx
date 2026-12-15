@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import { cartLineKey, cartServerSnapshot, cartSnapshot, clearCart, setQty, subscribeCart } from "@/builder/cart"
 import { removeServerLine, serverLinePrice, setServerLineQty, useGuestCheckoutAllowed, useServerCart } from "@/builder/storefront/actions"
 import { previewCoupon, readStoredCoupon, storeCoupon } from "@/builder/storefront/coupon"
+import { usePublicPackageQuote } from "@/builder/storefront/use-packages"
 
 import { useClassicThemeSettings } from "@/themes/shared/site-branding-context"
 
@@ -152,6 +153,12 @@ export function ClassicCart() {
   const { cart, auth } = useServerCart()
   const guestAllowed = useGuestCheckoutAllowed()
   const pricing = cart?.pricing
+  const guestQuoteItems = useMemo(() => local.map((line) => ({
+    product_id: Number(line.productId) || 0,
+    product_variant_id: line.variantId ?? null,
+    quantity: line.qty,
+  })), [local])
+  const guestPackageQuote = usePublicPackageQuote(guestQuoteItems, auth === "guest")
   // Guests go straight to checkout when the store allows guest orders; otherwise via login.
   const checkoutHref = auth === "auth" || guestAllowed ? "/checkout" : `/login?next=${encodeURIComponent("/checkout")}`
 
@@ -185,10 +192,22 @@ export function ClassicCart() {
           onRemove: () => setQty(cartLineKey(line), 0),
         }))
   const count = lines.reduce((sum, l) => sum + l.qty, 0)
-  const total = auth === "auth" && pricing?.subtotal_minor != null ? pricing.subtotal_minor : lines.reduce((sum, l) => sum + l.price * l.qty, 0)
+  const localSubtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0)
+  const total = auth === "auth" && pricing?.subtotal_minor != null
+    ? pricing.subtotal_minor
+    : guestPackageQuote?.subtotal_minor ?? localSubtotal
   const savings = lines.reduce((sum, l) => sum + (l.regular && l.regular > l.price ? (l.regular - l.price) * l.qty : 0), 0)
-  const discount = applied ? Math.min(applied.discount, total) : 0
-  const payable = Math.max(0, total - discount)
+  const couponDiscount = applied ? Math.min(applied.discount, total) : 0
+  const membershipDiscount = auth === "auth"
+    ? Math.min(Math.max(0, cart?.membership_discount?.discount_minor ?? 0), Math.max(0, total - couponDiscount))
+    : 0
+  const packageDiscountRaw = auth === "auth"
+    ? Math.max(0, cart?.package_discount_minor ?? cart?.package_discount?.discount_minor ?? 0)
+    : Math.max(0, guestPackageQuote?.package_discount_minor ?? 0)
+  const packageDiscount = Math.min(packageDiscountRaw, Math.max(0, total - couponDiscount - membershipDiscount))
+  const packageDiscountLabel = cart?.package_discount?.label
+    || (guestPackageQuote?.package_discount?.title ? `تخفیف پکیج «${guestPackageQuote.package_discount.title}»` : "تخفیف پکیج")
+  const payable = Math.max(0, total - couponDiscount - membershipDiscount - packageDiscount)
 
   async function applyCoupon(override?: string) {
     const code = (override ?? coupon).trim()
@@ -342,12 +361,24 @@ export function ClassicCart() {
                   <ClassicAmount value={pricing.installment_monthly_minor} />
                 </div>
               ) : null}
-              {discount > 0 && applied ? (
+              {couponDiscount > 0 && applied ? (
                 <div className="sfc-summary__row sfc-summary__row--discount">
                   <span>
                     {tx("cart.discount_label")} ({applied.code})
                   </span>
-                  <ClassicAmount value={discount} />
+                  <ClassicAmount value={couponDiscount} />
+                </div>
+              ) : null}
+              {membershipDiscount > 0 ? (
+                <div className="sfc-summary__row sfc-summary__row--discount">
+                  <span>{cart?.membership_discount?.label || "تخفیف عضویت"}</span>
+                  <ClassicAmount value={membershipDiscount} />
+                </div>
+              ) : null}
+              {packageDiscount > 0 ? (
+                <div className="sfc-summary__row sfc-summary__row--discount">
+                  <span>{packageDiscountLabel}</span>
+                  <ClassicAmount value={packageDiscount} />
                 </div>
               ) : null}
               <div className="sfc-summary__row sfc-summary__row--total">
