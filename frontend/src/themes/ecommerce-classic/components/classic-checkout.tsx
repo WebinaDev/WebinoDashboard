@@ -14,7 +14,7 @@ import { useClassicThemeSettings } from "@/themes/shared/site-branding-context"
 import { syncGuestCart, useServerCart } from "@/builder/storefront/actions"
 import { cartSnapshot, cartServerSnapshot, clearCart, subscribeCart } from "@/builder/cart"
 import { quietApi } from "@/builder/storefront/session"
-import { readStoredCoupon, storeCoupon } from "@/builder/storefront/coupon"
+import { previewCoupon, readStoredCoupon, storeCoupon, type CouponPreview } from "@/builder/storefront/coupon"
 import { ClassicCouponChooser } from "./classic-coupon-chooser"
 import { LoginForm } from "@/components/login-04/login-form"
 
@@ -128,6 +128,8 @@ function ClassicCheckoutLegacy() {
   const [phone, setPhone] = useState("")
   const [note, setNote] = useState("")
   const [coupon, setCoupon] = useState("")
+  const [couponPreview, setCouponPreview] = useState<CouponPreview | null>(null)
+  const [guestPackagePreview, setGuestPackagePreview] = useState<{ key: string; discount_minor: number; title?: string | null } | null>(null)
   const [recipient, setRecipient] = useState("")
   const [nationalId, setNationalId] = useState("")
   const [rates, setRates] = useState<Rate[]>([])
@@ -174,6 +176,21 @@ function ClassicCheckoutLegacy() {
   const pricing = isGuestSession ? undefined : cart?.pricing
   const subtotal = pricing?.subtotal_minor ?? lines.reduce((sum, line) => sum + line.product.price_minor * line.quantity, 0)
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
+  const guestPackageQuoteKey = guestLines.map((line) => `${line.id}:${line.variantId ?? 0}:${line.quantity}`).join("|")
+  const couponPreviewMatches = couponPreview?.code.toLowerCase() === coupon.trim().toLowerCase() && coupon.trim() !== ""
+  const couponDiscount = couponPreviewMatches ? Math.min(subtotal, Math.max(0, couponPreview?.discount_minor ?? 0)) : 0
+  const membershipDiscount = !isGuestSession && auth === "auth" ? Math.max(0, cart?.membership_discount?.discount_minor ?? 0) : 0
+  const guestPackageMatches = isGuestSession && guestPackagePreview?.key === guestPackageQuoteKey
+  const packageDiscountRaw = isGuestSession
+    ? (guestPackageMatches ? guestPackagePreview?.discount_minor ?? 0 : 0)
+    : Math.max(0, cart?.package_discount_minor ?? cart?.package_discount?.discount_minor ?? 0)
+  const membershipDiscountApplied = Math.min(membershipDiscount, Math.max(0, subtotal - couponDiscount))
+  const packageDiscountApplied = Math.min(packageDiscountRaw, Math.max(0, subtotal - couponDiscount - membershipDiscountApplied))
+  const packageDiscountTitle = isGuestSession
+    ? (guestPackageMatches ? guestPackagePreview?.title : null)
+    : cart?.package_discount?.title
+  const packageDiscountLabel = cart?.package_discount?.label || (packageDiscountTitle ? `تخفیف پکیج «${packageDiscountTitle}»` : "تخفیف پکیج")
+  const couponFreeShipping = couponPreviewMatches && Boolean(couponPreview?.free_shipping)
   const [districts, setDistricts] = useState<Record<string, string[]>>({})
   const [district, setDistrict] = useState("")
   const [proPack, setProPack] = useState<{ enabled: boolean; mandatory: boolean; amount_minor: number; label: string; description?: string; default_selected?: boolean; replaces_carton?: boolean } | null>(null)
@@ -182,14 +199,64 @@ function ClassicCheckoutLegacy() {
   const proPackFee = proPack?.enabled && proPack.amount_minor > 0 && (proPack.mandatory || proPackOn) ? proPack.amount_minor : 0
   const pickedRate = rates.find((r) => r.instance_id === rateId) as { cost_minor?: number; packaging_minor?: number } | undefined
   const cartonOff = proPackFee > 0 && proPack?.replaces_carton !== false ? (pickedRate?.packaging_minor ?? 0) : 0
-  const shipCost = Math.max(0, (pickedRate?.cost_minor ?? 0) - cartonOff) + proPackFee
-  const total = subtotal + shipCost
+  const shippingBase = Math.max(0, (pickedRate?.cost_minor ?? 0) - cartonOff)
+  const shipCost = shippingBase + proPackFee
+  const displayedShipCost = (couponFreeShipping ? 0 : shippingBase) + proPackFee
+  const total = Math.max(0, subtotal - couponDiscount - membershipDiscountApplied - packageDiscountApplied) + displayedShipCost
 
   useEffect(() => {
     trackAnalyticsEvent("checkout_start")
     const stored = readStoredCoupon()
     if (stored) setCoupon(stored)
   }, [])
+
+  useEffect(() => {
+    const code = coupon.trim()
+    if (!code || subtotal <= 0) return
+    let live = true
+    const timer = window.setTimeout(() => {
+      void previewCoupon(code, subtotal).then((result) => {
+        if (live) setCouponPreview(result.ok ? result.data : null)
+      })
+    }, 250)
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+    }
+  }, [coupon, subtotal])
+
+  useEffect(() => {
+    if (!isGuestSession || guestLines.length === 0) return
+    let live = true
+    const timer = window.setTimeout(() => {
+      void quietApi<{
+        data?: { package_discount_minor?: number; package_discount?: { title?: string | null } | null }
+        package_discount_minor?: number
+        package_discount?: { title?: string | null } | null
+      }>("/api/v1/public/packages/quote", {
+        method: "POST",
+        json: {
+          items: guestLines.map((line) => ({
+            product_id: line.product.id,
+            quantity: line.quantity,
+            ...(line.variantId ? { variant_id: line.variantId } : {}),
+          })),
+        },
+      }).then((result) => {
+        if (!live || !result.ok) return
+        const quote = result.data.data ?? result.data
+        setGuestPackagePreview({
+          key: guestPackageQuoteKey,
+          discount_minor: Math.max(0, Number(quote.package_discount_minor) || 0),
+          title: quote.package_discount?.title ?? null,
+        })
+      })
+    }, 120)
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+    }
+  }, [isGuestSession, guestLines, guestPackageQuoteKey])
 
   useEffect(() => {
     if (!stateCode) {
@@ -1029,10 +1096,28 @@ function ClassicCheckoutLegacy() {
               <span>قیمت کالاها ({digits(count)})</span>
               <ClassicAmount value={subtotal} />
             </div>
+            {couponDiscount > 0 ? (
+              <div className="sfc-summary__row sfc-summary__row--discount">
+                <span>تخفیف ({couponPreview?.code || coupon.trim()})</span>
+                <ClassicAmount value={couponDiscount} />
+              </div>
+            ) : null}
+            {membershipDiscountApplied > 0 ? (
+              <div className="sfc-summary__row sfc-summary__row--discount">
+                <span>{cart?.membership_discount?.label || "تخفیف عضویت"}</span>
+                <ClassicAmount value={membershipDiscountApplied} />
+              </div>
+            ) : null}
+            {packageDiscountApplied > 0 ? (
+              <div className="sfc-summary__row sfc-summary__row--discount">
+                <span>{packageDiscountLabel}</span>
+                <ClassicAmount value={packageDiscountApplied} />
+              </div>
+            ) : null}
             {shipCost > 0 ? (
               <div className="sfc-summary__row">
                 <span>{tx("checkout.shipping_title")}</span>
-                <ClassicAmount value={shipCost} />
+                {displayedShipCost > 0 ? <ClassicAmount value={displayedShipCost} /> : "رایگان"}
               </div>
             ) : null}
             <div className="sfc-summary__row sfc-summary__row--total">

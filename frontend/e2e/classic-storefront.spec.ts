@@ -136,6 +136,207 @@ test.describe("classic storefront — public shop", () => {
     expect(decodeURIComponent(page.url())).toContain("قهوه")
   })
 
+  test("the package widget renders live bundle prices and adds the whole bundle for a guest", async ({ page }) => {
+    const response = await page.request.get(`${baseURL}/api/v1/public/packages`)
+    expect(response.status(), "the public package API did not respond").toBe(200)
+    const payload = await response.json() as { data?: { items?: Array<{ id: number; title: string; final_total_minor: number; items: Array<{ product_id: number; product_variant_id?: number | null }> }> } }
+    const bundle = payload.data?.items?.find((item) => item.title === "پکیج نمونهٔ فروشگاه")
+    expect(bundle, "the disposable E2E database must seed a package with two real catalog lines").toBeTruthy()
+    expect(bundle!.items.length).toBe(2)
+
+    const widget = page.locator(".sc-pack").first()
+    await expect(widget, "the builder home document did not render its package-block widget").toBeVisible({ timeout: 15_000 })
+    await expect(widget).toContainText(bundle!.title)
+    await expect(widget.locator(".sc-pack__items > li")).toHaveCount(2)
+    const amount = amountOf(await widget.locator(".sc-pack__total strong").innerText())
+    expect(amount, "the widget did not show the current API package total").toBe(bundle!.final_total_minor)
+    await expect(widget.locator(".sc-pack__timer")).toContainText(/زمان باقی‌مانده/)
+
+    const button = widget.getByRole("button", { name: "افزودن پکیج نمونه" })
+    await button.click()
+    await expect(button).toContainText("افزوده شد", { timeout: 15_000 })
+    const localLines = await page.evaluate(() => {
+      const value = localStorage.getItem("webino.storefront.cart")
+      return value ? JSON.parse(value) as Array<{ productId?: number; variantId?: number; qty: number }> : []
+    })
+    expect(localLines).toHaveLength(2)
+    expect(localLines.map((line) => line.productId).sort()).toEqual(bundle!.items.map((item) => item.product_id).sort())
+    expect(localLines.every((line) => line.qty === 1)).toBe(true)
+    expect(localLines.some((line) => line.variantId === bundle!.items.find((item) => item.product_variant_id)?.product_variant_id)).toBe(true)
+    expectNoBrowserProblems(problems)
+  })
+
+  test("live package APIs quote guests, stack signed-in discounts, and reject expired or unavailable additions", async ({ page }) => {
+    type PackageItem = {
+      product_id: number
+      product_variant_id?: number | null
+      qty: number
+    }
+    type ApiPackage = {
+      id: number
+      title: string
+      slug?: string | null
+      discount_minor: number
+      items: PackageItem[]
+    }
+    const publicResponse = await page.request.get(`${baseURL}/api/v1/public/packages`)
+    expect(publicResponse.status(), "the public package API did not respond").toBe(200)
+    const publicPayload = await publicResponse.json() as { data?: { items?: ApiPackage[] } }
+    const bundle = publicPayload.data?.items?.find((item) => item.title === "پکیج نمونهٔ فروشگاه")
+    expect(bundle, "the live API fixture must expose the seeded active package").toBeTruthy()
+    expect(bundle!.items.length).toBe(2)
+
+    const guestItems = bundle!.items.map((item) => ({
+      product_id: item.product_id,
+      product_variant_id: item.product_variant_id ?? null,
+      quantity: item.qty,
+    }))
+    const guestQuote = await page.request.post(`${baseURL}/api/v1/public/packages/quote`, { data: { items: guestItems } })
+    expect(guestQuote.status(), "a guest could not quote a complete package").toBe(200)
+    const quotePayload = await guestQuote.json() as { data?: { package_discount_minor?: number } }
+    expect(Number(quotePayload.data?.package_discount_minor), "the API did not calculate the package discount").toBeGreaterThan(0)
+
+    const prepared = await page.request.post(`${baseURL}/api/v1/public/packages/cart-prepare`, {
+      data: { package_id: bundle!.id, cart_items: [] },
+    })
+    expect(prepared.status(), "a guest could not prepare the server-priced package lines").toBe(200)
+    const preparedPayload = await prepared.json() as { data?: { items?: Array<{ product_id: number; price_minor: number; quantity: number }> } }
+    expect(preparedPayload.data?.items).toHaveLength(bundle!.items.length)
+    expect(preparedPayload.data!.items!.every((item) => Number.isSafeInteger(item.price_minor) && item.price_minor >= 0)).toBe(true)
+
+    const cookie = process.env.PLAYWRIGHT_ADMIN_COOKIE ?? ""
+    expect(cookie, "the API integration test needs the admin session provisioned by the browser job").not.toBe("")
+    const origin = new URL(baseURL).origin
+    await page.context().addCookies([{
+      name: "webino_auth_token",
+      value: cookie,
+      domain: new URL(baseURL).hostname,
+      path: "/",
+      httpOnly: true,
+      sameSite: "Lax",
+    }])
+    const headers = { Accept: "application/json", "X-Requested-With": "XMLHttpRequest", Origin: origin }
+    const userResponse = await page.request.get(`${baseURL}/api/v1/auth/user`, { headers })
+    expect(userResponse.status(), "the seeded signed-in user could not authenticate against the API").toBe(200)
+    const user = await userResponse.json() as { id?: number }
+    expect(Number(user.id), "the authenticated API response has no user id").toBeGreaterThan(0)
+
+    // Clear any lines left by an E2E retry so the signed-in quote only represents
+    // this package. The test database is disposable; no live cart is touched.
+    const cartResponse = await page.request.get(`${baseURL}/api/v1/cart`, { headers })
+    expect(cartResponse.status()).toBe(200)
+    const cartPayload = await cartResponse.json() as { data?: { items?: Array<{ id: number }> } }
+    for (const line of cartPayload.data?.items ?? []) {
+      const removed = await page.request.delete(`${baseURL}/api/v1/cart/lines/${line.id}`, { headers })
+      expect(removed.status(), "could not clear a stale E2E cart line").toBe(200)
+    }
+
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const couponCode = `E2EPACKAGE${Date.now()}`
+    const coupon = await page.request.post(`${baseURL}/api/v1/marketing/coupons`, {
+      headers,
+      data: { code: couponCode, type: "percent", amount: 50, status: "publish", auto_apply: true },
+    })
+    expect(coupon.status(), "could not create the disposable auto-apply coupon through the API").toBe(201)
+    const settings = await page.request.put(`${baseURL}/api/v1/membership/settings`, {
+      headers,
+      data: { enabled: true, discount_percent: 20 },
+    })
+    expect(settings.status(), "could not configure the disposable membership discount through the API").toBe(200)
+    const grant = await page.request.post(`${baseURL}/api/v1/membership/members/${user.id}/grants`, {
+      headers,
+      data: { duration_value: 1, duration_unit: "month", note: "E2E package discount fixture" },
+    })
+    expect(grant.status(), "could not grant the seeded user temporary membership through the API").toBe(201)
+
+    const idempotencyKey = `e2e-package-${suffix}`
+    const add = await page.request.post(`${baseURL}/api/v1/cart/packages/${bundle!.id}`, {
+      headers,
+      data: { idempotency_key: idempotencyKey },
+    })
+    expect(add.status(), "the signed-in package endpoint did not add the complete bundle").toBe(200)
+    const addedPayload = await add.json() as { data?: { items?: unknown[]; package_discount_minor?: number } }
+    expect(addedPayload.data?.items).toHaveLength(bundle!.items.length)
+    expect(Number(addedPayload.data?.package_discount_minor)).toBeGreaterThan(0)
+    const retry = await page.request.post(`${baseURL}/api/v1/cart/packages/${bundle!.id}`, {
+      headers,
+      data: { idempotency_key: idempotencyKey },
+    })
+    expect(retry.status(), "an idempotent retry of a package request failed").toBe(200)
+    const totalsResponse = await page.request.get(`${baseURL}/api/v1/checkout/session`, { headers })
+    expect(totalsResponse.status()).toBe(200)
+    const totalsPayload = await totalsResponse.json() as {
+      data?: { totals?: {
+        subtotal_minor?: number
+        coupon_discount_minor?: number
+        membership_discount?: { discount_minor?: number } | null
+        package_discount_minor?: number
+        discount_minor?: number
+      } | null }
+    }
+    const totals = totalsPayload.data?.totals
+    expect(totals, "the live checkout quote is missing").toBeTruthy()
+    const couponDiscount = Number(totals!.coupon_discount_minor)
+    const memberDiscount = Number(totals!.membership_discount?.discount_minor)
+    const packageDiscount = Number(totals!.package_discount_minor)
+    expect(couponDiscount, "coupon discount was not calculated separately").toBeGreaterThan(0)
+    expect(memberDiscount, "membership discount was not calculated separately").toBeGreaterThan(0)
+    expect(packageDiscount, "package discount was not calculated separately").toBeGreaterThan(0)
+    expect(Number(totals!.discount_minor)).toBe(couponDiscount + memberDiscount + packageDiscount)
+    expect(Number(totals!.discount_minor)).toBeLessThanOrEqual(Number(totals!.subtotal_minor))
+
+    const catalogResponse = await page.request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
+    expect(catalogResponse.status(), "the public catalog API did not respond").toBe(200)
+    const catalogPayload = await catalogResponse.json() as { data?: { items?: Array<{ id: number; product_state?: string }> } }
+    const unavailable = catalogPayload.data?.items?.find((item) => item.product_state === "unavailable")
+    expect(unavailable, "the live API fixture must contain a genuinely unavailable product").toBeTruthy()
+
+    const expired = await page.request.post(`${baseURL}/api/v1/shop/packages`, {
+      headers,
+      data: {
+        title: `E2E expired ${suffix}`,
+        slug: `e2e-expired-${suffix}`,
+        discount_type: "percentage",
+        discount_value: 10,
+        timer_ends_at: new Date(Date.now() - 60_000).toISOString(),
+        is_active: true,
+        items: [{ product_id: bundle!.items[0].product_id, product_variant_id: bundle!.items[0].product_variant_id ?? null, qty: 1 }],
+      },
+    })
+    expect(expired.status(), "could not create the disposable expired package through the API").toBe(201)
+    const expiredPayload = await expired.json() as { data?: { id: number } }
+
+    const soldOut = await page.request.post(`${baseURL}/api/v1/shop/packages`, {
+      headers,
+      data: {
+        title: `E2E unavailable ${suffix}`,
+        slug: `e2e-unavailable-${suffix}`,
+        discount_type: "percentage",
+        discount_value: 10,
+        is_active: true,
+        items: [{ product_id: unavailable!.id, qty: 1 }],
+      },
+    })
+    expect(soldOut.status(), "could not create the disposable unavailable package through the API").toBe(201)
+    const soldOutPayload = await soldOut.json() as { data?: { id: number } }
+
+    const publicAfter = await page.request.get(`${baseURL}/api/v1/public/packages`)
+    expect(publicAfter.status()).toBe(200)
+    const publicAfterPayload = await publicAfter.json() as { data?: { items?: Array<{ id: number; is_available: boolean }> } }
+    expect(publicAfterPayload.data?.items?.some((item) => item.id === expiredPayload.data?.id)).toBe(false)
+    expect(publicAfterPayload.data?.items?.find((item) => item.id === soldOutPayload.data?.id)?.is_available).toBe(false)
+
+    // Strip the admin cookie so these final preparation attempts exercise the guest API.
+    await page.context().clearCookies()
+    for (const [label, packageId] of [["expired", expiredPayload.data!.id], ["out-of-stock", soldOutPayload.data!.id]] as const) {
+      const failure = await page.request.post(`${baseURL}/api/v1/public/packages/cart-prepare`, {
+        data: { package_id: packageId, cart_items: [] },
+      })
+      expect(failure.status(), `a guest package addition with ${label} inventory should fail atomically`).toBe(422)
+    }
+    expectNoBrowserProblems(problems)
+  })
+
   test("mega menu opens on hover and exposes category links", async ({ page }) => {
     // The classic header publishes its mega menu as `.sc-mega` with a
     // `.sc-mega__trigger` button; hovering the wrapper opens the panel. Earlier
@@ -643,6 +844,20 @@ test.describe("classic storefront — public shop", () => {
       await expect(search).toHaveValue("عسل")
 
       expectNoBrowserProblems(problems)
+    })
+
+    test("package widget keeps its item list, live price and add action usable on mobile", async ({ page }) => {
+      await reachable(page)
+      const widget = page.locator(".sc-pack").first()
+      await expect(widget, "the mobile builder template omitted its package widget").toBeVisible({ timeout: 15_000 })
+      await expect(widget.locator(".sc-pack__items > li")).toHaveCount(2)
+      await expect(widget.locator(".sc-pack__total strong")).toBeVisible()
+      await expect(widget.locator(".sc-pack__timer")).toContainText(/زمان باقی‌مانده/)
+      const button = widget.getByRole("button", { name: "افزودن پکیج نمونه" })
+      await expect(button).toBeVisible()
+      const bounds = await widget.boundingBox()
+      const viewport = page.viewportSize()
+      expect(bounds && viewport && bounds.x + bounds.width, "the package widget extends beyond the phone viewport").toBeLessThanOrEqual(viewport!.width + 1)
     })
 
     test("mobile viewport does not overflow horizontally", async ({ page }) => {

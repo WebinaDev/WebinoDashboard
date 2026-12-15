@@ -431,7 +431,7 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
             // empty string renders no paragraph (see ClassicPackageBlock).
             text={propStr(widget.props, "text", "")}
             href={propStr(widget.props, "href", "/shop")}
-            count={propNum(widget.props, "count", 3)}
+            limit={propNum(widget.props, "limit", 3)}
           />
         )
       }
@@ -440,10 +440,8 @@ function WidgetBodyBase({ widget, editor }: { widget: WidgetNode; editor?: Edito
     case "package-side":
       return (
         <ClassicPackageSide
-          title={propStr(widget.props, "title", "پکیج گیمرها")}
-          slugs={propStr(widget.props, "slugs", "")}
-          category={propStr(widget.props, "category", "")}
-          discountPercent={propNum(widget.props, "discount", 0)}
+          title={propStr(widget.props, "title", "")}
+          packageSlug={propStr(widget.props, "packageSlug", "")}
           limit={propNum(widget.props, "limit", 4)}
         />
       )

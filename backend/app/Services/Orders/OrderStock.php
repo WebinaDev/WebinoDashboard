@@ -193,18 +193,75 @@ final class OrderStock
     {
         $totals = [];
         foreach ($lines as $line) {
-            $pid = (int) ($line->product_id ?? 0);
-            $vid = (int) ($line->product_variant_id ?? 0);
-            if ($pid < 1) {
+            $productId = (int) ($line->product_id ?? 0);
+            $variantId = (int) ($line->product_variant_id ?? 0);
+            $quantity = max(0, (int) ($line->quantity ?? 0));
+            if ($productId < 1 || $quantity < 1) {
                 continue;
             }
-            $key = $vid.'-'.$pid;
-            $totals[$key]['qty'] = ($totals[$key]['qty'] ?? 0) + max(0, (int) ($line->quantity ?? 0));
-            $totals[$key]['product_id'] = $pid;
-            $totals[$key]['variant_id'] = $vid > 0 ? $vid : null;
+            $key = $productId.':'.$variantId;
+            $totals[$key] = [
+                'product_id' => $productId,
+                'variant_id' => $variantId > 0 ? $variantId : null,
+                'quantity' => ($totals[$key]['quantity'] ?? 0) + $quantity,
+            ];
         }
-        foreach ($totals as $row) {
-            $this->assertAvailable((int) $row['product_id'], $row['variant_id'], (int) $row['qty']);
+        if ($totals === []) {
+            return;
+        }
+
+        $productIds = array_values(array_unique(array_map(fn ($line) => (int) $line['product_id'], $totals)));
+        $products = Product::query()
+            ->whereIn('id', $productIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+        $variantIds = array_values(array_unique(array_filter(array_map(fn ($line) => $line['variant_id'], $totals))));
+        $variants = $variantIds === []
+            ? collect()
+            : ProductVariant::query()
+                ->whereIn('id', $variantIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+        $productQuantities = [];
+        foreach ($totals as $line) {
+            $productId = (int) $line['product_id'];
+            $quantity = (int) $line['quantity'];
+            $product = $products->get($productId);
+            if (! $product) {
+                throw ValidationException::withMessages(['stock' => 'The product is no longer available.']);
+            }
+            $variantId = (int) ($line['variant_id'] ?? 0);
+            if ($variantId > 0) {
+                $variant = $variants->get($variantId);
+                if (! $variant || (int) $variant->product_id !== $productId) {
+                    throw ValidationException::withMessages(['stock' => 'The selected product option is no longer available.']);
+                }
+                if (($variant->stock_status ?? null) === 'outofstock') {
+                    throw ValidationException::withMessages(['stock' => 'The selected product option is out of stock.']);
+                }
+                if ($variant->manage_stock) {
+                    if ($variant->stock !== null && (int) $variant->stock < $quantity) {
+                        throw ValidationException::withMessages(['stock' => 'Not enough stock.']);
+                    }
+                    continue;
+                }
+            }
+            $productQuantities[$productId] = ($productQuantities[$productId] ?? 0) + $quantity;
+        }
+
+        foreach ($productQuantities as $productId => $quantity) {
+            $product = $products->get($productId);
+            if (($product->stock_status ?? null) === 'outofstock') {
+                throw ValidationException::withMessages(['stock' => 'The product is out of stock.']);
+            }
+            if ($product->manage_stock && $product->stock !== null && (int) $product->stock < $quantity) {
+                throw ValidationException::withMessages(['stock' => 'Not enough stock.']);
+            }
         }
     }
 
@@ -214,9 +271,19 @@ final class OrderStock
             return;
         }
         if ($variantId) {
-            $variant = ProductVariant::query()->whereKey($variantId)->lockForUpdate()->first();
-            if ($variant && $variant->manage_stock) {
-                if ((int) $variant->stock < $qty) {
+            $variant = ProductVariant::query()
+                ->whereKey($variantId)
+                ->where('product_id', $productId)
+                ->lockForUpdate()
+                ->first();
+            if (! $variant) {
+                throw ValidationException::withMessages(['stock' => 'The selected product option is no longer available.']);
+            }
+            if (($variant->stock_status ?? null) === 'outofstock') {
+                throw ValidationException::withMessages(['stock' => 'The selected product option is out of stock.']);
+            }
+            if ($variant->manage_stock) {
+                if ($variant->stock !== null && (int) $variant->stock < $qty) {
                     throw ValidationException::withMessages(['stock' => 'Not enough stock.']);
                 }
 
@@ -224,7 +291,10 @@ final class OrderStock
             }
         }
         $product = Product::query()->whereKey($productId)->lockForUpdate()->first();
-        if ($product && $product->manage_stock && (int) $product->stock < $qty) {
+        if (! $product || ($product->stock_status ?? null) === 'outofstock') {
+            throw ValidationException::withMessages(['stock' => 'The product is out of stock.']);
+        }
+        if ($product->manage_stock && $product->stock !== null && (int) $product->stock < $qty) {
             throw ValidationException::withMessages(['stock' => 'Not enough stock.']);
         }
     }
@@ -358,12 +428,14 @@ final class OrderStock
         if ($item->product_variant_id) {
             $variant = ProductVariant::query()->whereKey($item->product_variant_id)->lockForUpdate()->first();
             if ($variant && $variant->manage_stock) {
-                return $this->applyDelta($variant, $delta, $strict, $short);
+                // A null managed quantity is treated as unlimited by cart validation; keep
+                // checkout's stock ledger consistent with that storefront contract.
+                return $variant->stock === null ? null : $this->applyDelta($variant, $delta, $strict, $short);
             }
         }
         $product = Product::query()->whereKey($item->product_id)->lockForUpdate()->first();
         if ($product && $product->manage_stock) {
-            return $this->applyDelta($product, $delta, $strict, $short);
+            return $product->stock === null ? null : $this->applyDelta($product, $delta, $strict, $short);
         }
 
         return null;

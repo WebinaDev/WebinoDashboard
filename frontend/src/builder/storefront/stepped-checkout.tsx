@@ -91,6 +91,10 @@ export type Totals = {
   subtotal_minor: number
   coupon: { code: string; discount_minor: number; free_shipping: boolean; auto: boolean } | null
   coupon_error: string | null
+  coupon_discount_minor?: number
+  membership_discount?: { percent: number | string; discount_minor: number; label?: string } | null
+  package_discount?: { package_id: number; title: string; discount_minor: number; sets?: number; label?: string } | null
+  package_discount_minor?: number
   discount_minor: number
   shipping_rates: ShippingRate[]
   shipping: { instance_id: number; title: string } | null
@@ -937,13 +941,18 @@ function Row({ label, children, tone }: { label: ReactNode; children: ReactNode;
 function Summary({ totals }: { totals: Totals | null }) {
   if (!totals) return <p className="wsc-muted">مبلغ نهایی پس از ثبت نشانی محاسبه می‌شود.</p>
   const minus = (n: number) => <span className="wsc-minus">− <BuilderPrice amount={n} /></span>
+  const couponDiscount = totals.coupon_discount_minor ?? totals.coupon?.discount_minor ?? 0
+  const membershipDiscount = totals.membership_discount?.discount_minor ?? 0
+  const packageDiscount = totals.package_discount_minor ?? totals.package_discount?.discount_minor ?? 0
   return (
     <div className="wsc-summary">
       <Row label={`قیمت کالاها (${faDigits(totals.items_count)})`}>
         <BuilderPrice amount={totals.subtotal_minor} original={totals.regular_subtotal_minor > totals.subtotal_minor ? totals.regular_subtotal_minor : null} />
       </Row>
       {totals.sale_savings_minor > 0 ? <Row label="سود شما از تخفیف کالاها" tone="off">{minus(totals.sale_savings_minor)}</Row> : null}
-      {totals.coupon && totals.discount_minor > 0 ? <Row label={`تخفیف (${totals.coupon.code})`} tone="off">{minus(totals.discount_minor)}</Row> : null}
+      {totals.coupon && couponDiscount > 0 ? <Row label={`تخفیف (${totals.coupon.code})`} tone="off">{minus(couponDiscount)}</Row> : null}
+      {membershipDiscount > 0 ? <Row label={totals.membership_discount?.label || `تخفیف عضویت (${faDigits(Number(totals.membership_discount?.percent) || 0)}٪)`} tone="off">{minus(membershipDiscount)}</Row> : null}
+      {packageDiscount > 0 ? <Row label={totals.package_discount?.label || `تخفیف پکیج${totals.package_discount?.title ? ` «${totals.package_discount.title}»` : ""}`} tone="off">{minus(packageDiscount)}</Row> : null}
       <Row label={totals.shipping ? `ارسال (${totals.shipping.title})` : "هزینه ارسال"}>
         {totals.shipping ? (totals.shipping_minor > 0 ? <BuilderPrice amount={totals.shipping_minor} /> : "رایگان") : EMPTY}
       </Row>

@@ -224,7 +224,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" sh -lc \
             'php artisan test --no-ansi --display-warnings \
-               --filter="ThemeCatalogTest|SiteTypeDemoSeederTest|SiteTypeProfilesBlogTest|SiteTypeThemeStabilityTest|EcommerceSiteTypeActivationTest|E2eDatabaseGuardTest|E2eSeedStorefrontGuardTest|ModuleRegistryCacheTest|ModuleRegistryBootIfChangedTest"' \
+               --filter="ShopPackagesTest|ThemeCatalogTest|SiteTypeDemoSeederTest|SiteTypeProfilesBlogTest|SiteTypeThemeStabilityTest|EcommerceSiteTypeActivationTest|E2eDatabaseGuardTest|E2eSeedStorefrontGuardTest|ModuleRegistryCacheTest|ModuleRegistryBootIfChangedTest"' \
             > "$RUNNER_TEMP/focus.log" 2>&1
           FOCUS_EXIT=$?
           echo "focus EXIT=$FOCUS_EXIT"
@@ -257,6 +257,14 @@ jobs:
           grep -qE '^  Tests:.*[1-9][0-9]* passed' "$RUNNER_TEMP/focus.log" \
             || { echo "::error::focused run reported no passing tests"; grep -E '^  Tests:' "$RUNNER_TEMP/focus.log"; exit 1; }
 
+      - name: ShopPackagesTest (isolated SQLite)
+        run: |
+          # Make this feature's backend contract an explicit hard gate, separate from
+          # the historical suite comparison below. phpunit.xml pins the database to
+          # :memory:; no service or real tenant database is mounted into this runner.
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan test --no-ansi --display-warnings --filter="ShopPackagesTest"'
 
       - name: Upload full log
         if: always()
@@ -853,7 +861,7 @@ jobs:
           chmod 666 "$DB_FILE"
           # The container sees ./backend at /app, so this is the path artisan gets.
           test -f backend/database/e2e.sqlite || { echo "::error::e2e database not created"; exit 1; }
-          cat "$RUNNER_TEMP/e2e.env" | sed 's/APP_KEY=.*/APP_KEY=<redacted>/' 
+          cat "$RUNNER_TEMP/e2e.env" | sed 's/APP_KEY=.*/APP_KEY=<redacted>/'
 
       - name: Prepare writable framework directories
         run: |

@@ -7,9 +7,11 @@ use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Package;
 use App\Services\Pricing\PurchaseTypeService;
 use App\Services\Shop\ShopSettings;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CartController extends Controller
 {
@@ -22,7 +24,7 @@ class CartController extends Controller
     {
         $data = $request->validate([
             'product_id' => ['required', 'integer'],
-            'quantity' => ['nullable', 'integer', 'min:1'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:999'],
             'purchase_type' => ['nullable', 'string', 'in:cash,retail,credit,installment,wholesale'],
             'installment_months' => ['nullable', 'integer', 'min:1'],
             'variant_id' => ['nullable', 'integer', 'min:1'],
@@ -69,6 +71,113 @@ class CartController extends Controller
         $types->applyToCart($cart, $type, $months);
 
         return $this->respond($cart, $types);
+    }
+
+    /**
+     * Add a complete merchant-defined package as one database transaction.
+     *
+     * The package id and idempotency key are the only client inputs; all item ids, variants,
+     * availability, stock and current prices are resolved from tenant-scoped records.
+     */
+    public function addPackage(Request $request, int $packageId): \Illuminate\Http\JsonResponse
+    {
+        $data = $request->validate([
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:99'],
+            'idempotency_key' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9._:-]+$/'],
+        ]);
+        $user = $request->user();
+        $cart = $this->cartFor($request);
+        $types = PurchaseTypeService::forTenant((int) $cart->tenant_id);
+        $packageQuantity = (int) ($data['quantity'] ?? 1);
+        $requestKey = (string) $data['idempotency_key'];
+        $requestHash = hash('sha256', $packageId.':'.$packageQuantity);
+
+        $cart = DB::transaction(function () use ($cart, $user, $packageId, $packageQuantity, $requestKey, $requestHash, $types) {
+            $lockedCart = Cart::query()->whereKey($cart->id)->lockForUpdate()->firstOrFail();
+            $meta = is_array($lockedCart->meta) ? $lockedCart->meta : [];
+            $requests = is_array($meta['package_add_requests'] ?? null) ? $meta['package_add_requests'] : [];
+            if (array_key_exists($requestKey, $requests)) {
+                if (! hash_equals((string) $requests[$requestKey], $requestHash)) {
+                    abort(409, 'This idempotency key was already used for a different package request.');
+                }
+
+                return $lockedCart;
+            }
+
+            /** @var Package $package */
+            $package = Package::query()
+                ->where('tenant_id', (int) $user->tenant_id)
+                ->whereKey($packageId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $service = app(\App\Services\Packages\PackageService::class);
+            $additions = $service->cartLines($package, $packageQuantity);
+            $additionKeys = [];
+            foreach ($additions as $addition) {
+                $additionKeys[(int) $addition['product_id'].':'.(int) ($addition['product_variant_id'] ?? 0)] = true;
+            }
+            $existing = CartItem::query()
+                ->where('cart_id', $lockedCart->id)
+                ->with('variant')
+                ->lockForUpdate()
+                ->get()
+                // A saved-for-later row only becomes active when this addition merges into that
+                // exact product/variant line. Other saved rows do not reserve stock in the cart.
+                ->filter(fn (CartItem $line) => empty($line->meta['save_for_later'])
+                    || isset($additionKeys[(int) $line->product_id.':'.(int) ($line->product_variant_id ?? 0)]))
+                ->map(fn (CartItem $line) => [
+                    'product_id' => (int) $line->product_id,
+                    'product_variant_id' => (int) ($line->product_variant_id ?? 0),
+                    'quantity' => (int) $line->quantity,
+                ])
+                ->values()
+                ->all();
+            $service->assertCartAdditionsAvailable((int) $user->tenant_id, $existing, $additions);
+
+            $before = CartItem::query()->where('cart_id', $lockedCart->id)->with(['product', 'variant'])->get()
+                ->reject(fn (CartItem $line) => ! empty($line->meta['save_for_later']))->values();
+            foreach ($additions as $addition) {
+                $lineKey = $addition['product_variant_id'] ? 'v'.$addition['product_variant_id'] : 'base';
+                $line = CartItem::query()
+                    ->where('cart_id', $lockedCart->id)
+                    ->where('product_id', $addition['product_id'])
+                    ->where('line_key', $lineKey)
+                    ->lockForUpdate()
+                    ->first();
+                $quantity = (int) ($line?->quantity ?? 0) + (int) $addition['quantity'];
+                if ($quantity > 999) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['quantity' => 'تعداد هر کالا در سبد نمی‌تواند از ۹۹۹ بیشتر شود.']);
+                }
+                if (! $line) {
+                    $line = new CartItem([
+                        'cart_id' => $lockedCart->id,
+                        'product_id' => $addition['product_id'],
+                        'line_key' => $lineKey,
+                    ]);
+                }
+                $line->product_variant_id = $addition['product_variant_id'];
+                $line->quantity = $quantity;
+                $lineMeta = is_array($line->meta) ? $line->meta : [];
+                unset($lineMeta['save_for_later']);
+                $line->meta = $lineMeta;
+                $line->save();
+            }
+
+            $current = $types->cartType($before);
+            $type = $before->isNotEmpty() ? $current['type'] : $types->normalize(null);
+            $months = $type === 'installment' ? $types->normalizeMonths($type, $current['months'] ?? null) : null;
+            $types->applyToCart($lockedCart, $type, $months);
+            $lockedCart->touch();
+
+            $requests[$requestKey] = $requestHash;
+            $meta['package_add_requests'] = array_slice($requests, -32, null, true);
+            $lockedCart->meta = $meta;
+            $lockedCart->save();
+
+            return $lockedCart;
+        });
+
+        return $this->respond($cart->fresh(), $types);
     }
 
     public function setPurchaseType(Request $request): \Illuminate\Http\JsonResponse
@@ -288,12 +397,26 @@ class CartController extends Controller
         $payload['items'] = $activeItems->values()->all();
         $payload['pricing'] = $types->quote($activeItems);
         // Premium member discount preview (the order applies the same rule at checkout).
-        $memberLines = array_map(fn ($r) => ['product_id' => (int) $r['product_id'], 'unit_price_minor' => (int) $r['unit_price_minor'],
-            'quantity' => (int) round(((int) $r['line_total_minor']) / max(1, (int) $r['unit_price_minor']))], $payload['pricing']['lines'] ?? []);
+        // Use the cart row's quantity directly: dividing totals by unit price loses free items.
+        $quotedLines = collect($payload['pricing']['lines'] ?? [])->keyBy('id');
+        $memberLines = $activeItems->map(function (CartItem $line) use ($quotedLines): array {
+            $quoted = $quotedLines->get($line->id, []);
+
+            return [
+                'product_id' => (int) $line->product_id,
+                'product_variant_id' => $line->product_variant_id ? (int) $line->product_variant_id : null,
+                'unit_price_minor' => (int) ($quoted['unit_price_minor'] ?? 0),
+                'quantity' => (int) $line->quantity,
+            ];
+        })->values()->all();
         $member = app(\App\Services\Membership\MembershipService::class)->shopDiscount((int) $cart->tenant_id, (int) $cart->user_id, $memberLines);
         $payload['membership_discount'] = $member ? $member + [
             'label' => __('membership.discount_line', ['percent' => rtrim(rtrim(number_format((float) $member['percent'], 2, '.', ''), '0'), '.')]),
         ] : null;
+        // Package discount preview: which bundle rule the current items complete, if any.
+        $package = app(\App\Services\Packages\PackageService::class)->discountFor((int) $cart->tenant_id, $memberLines);
+        $payload['package_discount'] = $package;
+        $payload['package_discount_minor'] = (int) ($package['discount_minor'] ?? 0);
         $payload['requires_shipping'] = ! \App\Services\Membership\MembershipService::virtualOnly($activeItems);
 
         return response()->json(['data' => $payload]);

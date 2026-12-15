@@ -115,8 +115,13 @@ class CheckoutController extends Controller
             $subtotal = 0;
             $linePayload = [];
             $unitPrices = [];
-            $weightG = \App\Services\Shipping\ShipmentWeight::cartGrams($lines);
             app(\App\Services\Orders\OrderStock::class)->assertLinesAvailable($lines);
+            // The models were loaded before the transaction. Refresh their catalogue relations
+            // only after inventory rows are locked so a price edit cannot slip into a stale quote.
+            foreach ($lines as $line) {
+                $line->unsetRelation('product')->unsetRelation('variant')->load(['product', 'variant']);
+            }
+            $weightG = \App\Services\Shipping\ShipmentWeight::cartGrams($lines);
             foreach ($lines as $line) {
                 $product = $line->product;
                 if (! $product || $product->status !== 'publish' || $product->is_hidden || ! $product->is_available || $product->is_sold_out) {
@@ -177,7 +182,15 @@ class CheckoutController extends Controller
             $couponDiscount = (int) $discount;
             $member = app(\App\Services\Membership\MembershipService::class)->shopDiscount((int) $user->tenant_id, (int) $user->id, $linePayload);
             $memberMinor = min((int) ($member['discount_minor'] ?? 0), max(0, $subtotal - $couponDiscount));
-            $discount = $couponDiscount + $memberMinor;
+            // Package («پکیج») discount — the same service the cart quote uses.
+            $package = app(\App\Services\Packages\PackageService::class)->discountFor((int) $user->tenant_id, $linePayload);
+            $packageMinor = min((int) ($package['discount_minor'] ?? 0), max(0, $subtotal - $couponDiscount - $memberMinor));
+            if ($packageMinor <= 0) {
+                $package = null;
+            } elseif ($package !== null) {
+                $package['discount_minor'] = $packageMinor;
+            }
+            $discount = $couponDiscount + $memberMinor + $packageMinor;
             $virtual = \App\Services\Membership\MembershipService::virtualOnly($lines);
 
             $stateCode = $checkoutMeta['shipping_state_code'] ?? null;
@@ -307,7 +320,17 @@ class CheckoutController extends Controller
 
             if ($memberMinor > 0) {
                 $shippingMeta['membership_discount'] = ['percent' => $member['percent'], 'discount_minor' => $memberMinor];
+            }
+            if ($couponDiscount > 0) {
                 $shippingMeta['coupon_discount_minor'] = $couponDiscount;
+            }
+            if ($packageMinor > 0 && $package !== null) {
+                $shippingMeta['package_discount'] = [
+                    'package_id' => $package['package_id'],
+                    'title' => $package['title'],
+                    'discount_minor' => $packageMinor,
+                    'sets' => $package['sets'] ?? 1,
+                ];
             }
             if ($virtual) {
                 $shippingMeta['virtual'] = true;

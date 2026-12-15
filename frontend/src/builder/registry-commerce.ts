@@ -284,15 +284,14 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
     label: "پکیج محصول",
     category: "commerce",
     fields: [
-      { kind: "text", key: "title", label: "عنوان" },
-      { kind: "textarea", key: "text", label: "توضیح" },
-      { kind: "link", key: "href", label: "پیوند" },
-      // Was renderable but not editable: the component reads `count` (items per
-      // package) and the renderer defaulted it to 3 with no field to change it.
-      { kind: "number", key: "count", label: "تعداد اقلام هر پکیج", min: 2, max: 4 },
+      { kind: "text", key: "title", label: "عنوان بخش" },
+      { kind: "textarea", key: "text", label: "توضیح اختیاری" },
+      { kind: "link", key: "href", label: "پیوند مشاهده همه" },
+      { kind: "number", key: "limit", label: "تعداد پکیج‌های نمایشی", min: 1, max: 12 },
     ],
-    create: () => node("package-block", { title: "پکیج ویژه", text: "", href: "/shop", count: 3 }),
+    create: () => node("package-block", { title: "پکیج‌های ویژه", text: "", href: "/shop", limit: 3 }),
   },
+
   {
     type: "collection-products",
     label: "مجموعه محصولات (کلاسیک)",
@@ -309,16 +308,14 @@ export const COMMERCE_WIDGETS: WidgetDef[] = [
   },
   {
     type: "package-side",
-    label: "پکیج کناری (پکیج گیمرها)",
+    label: "پکیج کناری",
     category: "commerce",
     fields: [
-      { kind: "text", key: "title", label: "عنوان" },
-      { kind: "textarea", key: "slugs", label: "نامک محصولات (با ویرگول؛ خالی = پرفروش‌های دسته)" },
-      { kind: "text", key: "category", label: "نامک دسته" },
-      { kind: "number", key: "discount", label: "درصد تخفیف خرید کامل", min: 0, max: 90 },
-      { kind: "number", key: "limit", label: "تعداد", min: 2, max: 8 },
+      { kind: "text", key: "title", label: "عنوان جایگزین (خالی = عنوان پکیج)" },
+      { kind: "text", key: "packageSlug", label: "نامک پکیج (خالی = اولین پکیج فعال)" },
+      { kind: "number", key: "limit", label: "تعداد پکیج‌های قابل پیمایش", min: 1, max: 12 },
     ],
-    create: () => node("package-side", { title: "پکیج گیمرها", slugs: "", category: "", discount: 0, limit: 4 }),
+    create: () => node("package-side", { title: "", packageSlug: "", limit: 4 }),
   },
   {
     type: "blog-toc",

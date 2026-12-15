@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Kernel\TenantActivationService;
 use App\Models\Category;
+use App\Models\Package;
+use App\Models\PackageItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Tenant;
@@ -320,6 +322,48 @@ class E2eSeedStorefrontCommand extends Command
         }
 
         $this->seedVariantFixture($tenant, $child);
+        $this->seedPackageFixture($tenant);
+    }
+
+    /**
+     * A real active bundle for storefront and builder widget browser coverage.
+     */
+    private function seedPackageFixture(Tenant $tenant): void
+    {
+        $package = Package::query()->updateOrCreate(
+            ['tenant_id' => $tenant->id, 'slug' => 'e2e-demo-package'],
+            [
+                'title' => 'پکیج نمونهٔ فروشگاه',
+                'discount_type' => 'percentage',
+                'discount_value' => 10,
+                'timer_ends_at' => now()->addDays(7),
+                'cta_label' => 'افزودن پکیج نمونه',
+                'sort_order' => 0,
+                'is_active' => true,
+            ],
+        );
+        $simple = Product::query()->where('tenant_id', $tenant->id)->where('slug', 'e2e-state-simple')->first();
+        $variable = Product::query()->where('tenant_id', $tenant->id)->where('slug', 'e2e-state-variable')->first();
+        $variant = $variable
+            ? ProductVariant::query()->where('tenant_id', $tenant->id)->where('product_id', $variable->id)->where('sku', 'E2E-VAR-L')->first()
+            : null;
+        if (! $simple || ! $variant) {
+            throw new RuntimeException('The e2e package fixture is missing its simple product or in-stock variant.');
+        }
+
+        $package->items()->delete();
+        PackageItem::query()->create([
+            'package_id' => $package->id,
+            'product_id' => $simple->id,
+            'qty' => 1,
+        ]);
+        PackageItem::query()->create([
+            'package_id' => $package->id,
+            'product_id' => $variable->id,
+            'product_variant_id' => $variant->id,
+            'qty' => 1,
+        ]);
+        $this->line('active package fixture: '.$package->slug.' (two server-priced products)');
     }
 
     /**

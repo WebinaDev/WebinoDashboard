@@ -1,10 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useRef, useState } from "react"
+import { useRef, useState } from "react"
 
-import type { ShopProduct } from "@/builder/catalog"
-import { addShopItem } from "@/builder/storefront/actions"
+import { addPublicPackageToCart, usePackageTimeRemaining, usePublicPackages } from "@/builder/storefront/use-packages"
 import { useProductQuery } from "@/builder/storefront/use-catalog"
 import { OptImg } from "@/components/perf/OptImg"
 import { optImg } from "@/lib/image-url"
@@ -74,82 +73,100 @@ export function ClassicCollectionProducts({
   )
 }
 
-/* ------------------------------------------------ side package (parisma «پکیج گیمرها») */
+/* ------------------------------------------------ package offer (prices and membership are server-owned) */
 
 export function ClassicPackageSide({
   title,
-  category,
-  slugs,
-  discountPercent = 0,
+  packageSlug,
   limit,
 }: {
-  title: string
-  category?: string
-  slugs?: string
-  discountPercent?: number
+  title?: string
+  packageSlug?: string
   limit?: number
 }) {
   const digits = useDigits()
-  const wanted = useMemo(
-    () =>
-      (slugs ?? "")
-        .split(/[,،\n]/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    [slugs],
-  )
-  const { products } = useProductQuery({ category, sort: "best_selling", limit: wanted.length ? 48 : limit && limit > 0 ? limit : 4 })
-  const pack: ShopProduct[] = wanted.length
-    ? (wanted.map((s) => products.find((p) => p.slug === s)).filter(Boolean) as ShopProduct[])
-    : products.slice(0, limit && limit > 0 ? limit : 4)
-  const [off, setOff] = useState<Record<string, boolean>>({})
+  const { packages } = usePublicPackages()
+  const [index, setIndex] = useState(0)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
-  if (!pack.length) return null
-  const picked = pack.filter((p) => !off[p.slug])
-  const sum = picked.reduce((s, p) => s + p.price, 0)
-  const pct = Math.max(0, Math.min(90, Number(discountPercent) || 0))
-  const final = picked.length === pack.length && pct > 0 ? Math.round(sum * (1 - pct / 100)) : sum
+  const [failed, setFailed] = useState(false)
+  const candidates = packageSlug?.trim()
+    ? packages.filter((item) => item.slug === packageSlug.trim())
+    : packages.slice(0, Math.max(1, Math.min(12, Number(limit) || 4)))
+  const current = candidates[Math.min(index, Math.max(0, candidates.length - 1))]
+  const remaining = usePackageTimeRemaining(current?.timer_ends_at)
 
   async function buy() {
+    if (!current || busy) return
     setBusy(true)
-    for (const p of picked) await addShopItem(p, 1)
-    setBusy(false)
-    setDone(true)
+    setDone(false)
+    setFailed(false)
+    try {
+      const ok = await addPublicPackageToCart(current)
+      setDone(ok)
+      setFailed(!ok)
+    } finally {
+      setBusy(false)
+    }
   }
+
+  if (!current) return null
+  const heading = title?.trim() ? title : current.title
+  const timeLeft = remaining === null
+    ? null
+    : remaining <= 0
+      ? "مهلت این پکیج به پایان رسیده"
+      : `زمان باقی‌مانده: ${digits(Math.floor(remaining / 86_400))} روز ${digits(Math.floor((remaining % 86_400) / 3_600))}:${digits(Math.floor((remaining % 3_600) / 60))}:${digits(remaining % 60)}`
 
   return (
     <section className="sfc-package">
       <div className="sfc-package__head">
-        <strong>{title}</strong>
-        {pct > 0 ? <span className="sfc-package__badge">{digits(pct)}٪ تخفیف خرید کامل پکیج</span> : null}
+        <strong>{heading}</strong>
+        {current.discount_percent > 0 ? <span className="sfc-package__badge">{digits(current.discount_percent)}٪ تخفیف پکیج</span> : null}
       </div>
+      {title?.trim() && title.trim() !== current.title ? <p className="sfc-package__title">{current.title}</p> : null}
+      {timeLeft ? <p className="sfc-package__timer">{timeLeft}</p> : null}
       <ul className="sfc-package__list">
-        {pack.map((p) => (
-          <li key={p.slug} className={off[p.slug] ? "is-off" : ""}>
-            <label>
-              <input type="checkbox" checked={!off[p.slug]} onChange={(e) => setOff((o) => ({ ...o, [p.slug]: !e.target.checked }))} />
-              <span className="sfc-package__img">{p.image ? <OptImg loading="lazy" decoding="async" {...optImg(p.image)} alt="" /> : null}</span>
-              <Link href={`/product/${p.slug}`} className="sfc-package__name">
-                {p.name}
-              </Link>
-              <ClassicAmount value={p.price} className="sfc-package__price" />
-            </label>
+        {current.items.map((item, itemIndex) => (
+          <li key={`${item.product_id}-${item.product_variant_id ?? "any"}-${itemIndex}`}>
+            <span className="sfc-package__check" aria-hidden="true">✓</span>
+            <span className="sfc-package__img">
+              {item.image_url ? <OptImg loading="lazy" decoding="async" {...optImg(item.image_url)} alt="" /> : null}
+            </span>
+            <span className="sfc-package__name">
+              {item.slug ? <Link href={`/product/${encodeURIComponent(item.slug)}`}>{item.name}</Link> : item.name}
+              {item.variant_name ? <small>{item.variant_name}</small> : null}
+              {item.qty > 1 ? <small>× {digits(item.qty)}</small> : null}
+            </span>
+            <ClassicAmount value={item.line_total_minor} className="sfc-package__price" />
           </li>
         ))}
       </ul>
       <div className="sfc-package__footer">
         <div className="sfc-package__action">
-          <span className="sfc-package__count">{digits(picked.length)} کالا</span>
-          <button type="button" className="sfc-btn" disabled={busy || !picked.length} onClick={() => void buy()}>
-            {done ? "به سبد اضافه شد" : "میخرم"}
+          <span className="sfc-package__count">{digits(current.items.length)} کالا</span>
+          <button type="button" className="sfc-btn" disabled={busy || !current.is_available || (remaining !== null && remaining <= 0)} onClick={() => void buy()}>
+            {remaining !== null && remaining <= 0 ? "پایان مهلت" : !current.is_available ? "در حال حاضر ناموجود" : done ? "به سبد اضافه شد" : busy ? "در حال افزودن…" : current.cta_label || "میخرم"}
           </button>
         </div>
         <div className="sfc-package__total">
-          {final !== sum ? <del><ClassicAmount value={sum} /></del> : null}
-          <ClassicAmount value={final} />
+          {current.regular_total_minor > current.final_total_minor ? <del><ClassicAmount value={current.regular_total_minor} /></del> : null}
+          <ClassicAmount value={current.final_total_minor} />
+          {current.discount_minor > 0 ? <small>تخفیف پکیج <ClassicAmount value={current.discount_minor} /></small> : null}
         </div>
       </div>
+      {failed ? <p className="sfc-package__timer" role="alert">افزودن همه اقلام انجام نشد؛ سبد را بررسی کنید.</p> : null}
+      {candidates.length > 1 ? (
+        <div className="sfc-package__nav">
+          <button type="button" aria-label="پکیج قبلی" onClick={() => { setIndex((i) => (i - 1 + candidates.length) % candidates.length); setDone(false) }}>
+            <IconChevronRight size={14} />
+          </button>
+          <span>{digits(index + 1)} / {digits(candidates.length)}</span>
+          <button type="button" aria-label="پکیج بعدی" onClick={() => { setIndex((i) => (i + 1) % candidates.length); setDone(false) }}>
+            <IconChevronLeft size={14} />
+          </button>
+        </div>
+      ) : null}
       {done ? (
         <Link href="/cart" className="sfc-package__cart">
           مشاهده سبد خرید <IconChevronLeft size={12} />

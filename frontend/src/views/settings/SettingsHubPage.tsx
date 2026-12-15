@@ -1,6 +1,7 @@
 "use client"
 
 import { ShopStoriesSettingsPanel } from "@/views/settings/panels/ShopStoriesSettingsPanel"
+import { PackagesSettingsPanel } from "@/views/settings/panels/PackagesSettingsPanel"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect } from "react"
 
@@ -75,6 +76,7 @@ function SettingsPanelRouter({ pathname }: { pathname: string }) {
   if (path.endsWith("/site/instagram")) return <InstagramSettingsPanel />
   if (path.endsWith("/site/dashboard")) return <DashboardSiteSettingsPanel />
   if (path.endsWith("/site/highlights") || path.endsWith("/shop/stories")) return <ShopStoriesSettingsPanel />
+  if (path.endsWith("/shop/packages")) return <PackagesSettingsPanel />
   if (path.endsWith("/shop/general")) return <ShopGeneralSettingsPanel />
   if (path.endsWith("/shop/products")) return <ShopProductsSettingsPanel />
   if (path.endsWith("/shop/downloads")) return <ShopDownloadsSettingsPanel />
@@ -121,6 +123,7 @@ function SettingsPanelRouter({ pathname }: { pathname: string }) {
       "downloads",
       "reviews",
       "stories",
+      "packages",
       "maps",
       "loyalty",
       "archive",

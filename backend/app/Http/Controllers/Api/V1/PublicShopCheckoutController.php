@@ -152,6 +152,12 @@ class PublicShopCheckoutController extends Controller
 
         $order = DB::transaction(function () use ($tid, $data, $lines, $types, $purchaseType, $months, $phone, $guestToken, $payToken) {
             app(OrderStock::class)->assertLinesAvailable($lines);
+            // resolveProductLines loaded these models before the transaction. Re-read the
+            // catalogue only after inventory rows are locked so a concurrent price edit is
+            // reflected in the order quote instead of trusting the earlier guest snapshot.
+            foreach ($lines as $line) {
+                $line->unsetRelation('product')->unsetRelation('variant')->load(['product', 'variant']);
+            }
 
             $subtotal = 0;
             $unitPrices = [];
@@ -186,6 +192,15 @@ class PublicShopCheckoutController extends Controller
             if ($applied) {
                 $discount = (int) $applied['discount_minor'];
             }
+            // Package («پکیج») discount — the same service the cart quote uses.
+            $package = app(\App\Services\Packages\PackageService::class)->discountFor((int) $tid, $linePayload);
+            $packageMinor = min((int) ($package['discount_minor'] ?? 0), max(0, $subtotal - $discount));
+            if ($packageMinor <= 0) {
+                $package = null;
+            } elseif ($package !== null) {
+                $package['discount_minor'] = $packageMinor;
+            }
+            $discount += $packageMinor;
 
             $stateCode = $data['shipping_state_code'] ?? null;
             $postcode = $data['shipping_postcode'] ?? null;
@@ -262,6 +277,17 @@ class PublicShopCheckoutController extends Controller
                     $shippingMeta['coupon_shipping_discount_minor'] = $before - $shippingMinor;
                 }
             }
+            if ($applied && (int) $applied['discount_minor'] > 0) {
+                $shippingMeta['coupon_discount_minor'] = (int) $applied['discount_minor'];
+            }
+            if ($packageMinor > 0 && $package !== null) {
+                $shippingMeta['package_discount'] = [
+                    'package_id' => $package['package_id'],
+                    'title' => $package['title'],
+                    'discount_minor' => $packageMinor,
+                    'sets' => $package['sets'] ?? 1,
+                ];
+            }
             \App\Services\Checkout\CheckoutFields::enforce($tid, $data, $picked, $shippingMeta);
 
             $tax = OrderTax::compute($tid, max(0, $subtotal - $discount), $shippingMinor);
@@ -314,7 +340,7 @@ class PublicShopCheckoutController extends Controller
 
             app(OrderStock::class)->sync($order, null, (string) $order->status);
             if ($applied) {
-                $coupons->hold($applied['coupon'], $order, $discount, null);
+                $coupons->hold($applied['coupon'], $order, (int) $applied['discount_minor'], null);
             }
             CheckoutController::applyGiftCard($order, $data['gift_card_code'] ?? null, null);
 

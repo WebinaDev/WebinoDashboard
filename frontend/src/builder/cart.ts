@@ -82,11 +82,28 @@ export function subscribeCart(listener: () => void): () => void {
 }
 
 export function addToCart(line: Omit<CartLine, "qty">, qty = 1) {
-  const lines = read()
-  const key = cartLineKey(line)
-  const found = lines.find((item) => cartLineKey(item) === key)
-  if (found) found.qty += qty
-  else lines.push({ ...line, qty })
+  addManyToCart([{ line, qty }])
+}
+
+/** Merge a validated batch in memory and publish it with a single localStorage write. */
+export function addManyToCart(additions: Array<{ line: Omit<CartLine, "qty">; qty: number }>) {
+  if (additions.length === 0) return
+  const lines = read().map((line) => ({ ...line }))
+  for (const { line, qty } of additions) {
+    const safeQty = Math.max(1, Math.min(999, Math.round(qty)))
+    const key = cartLineKey(line)
+    const found = lines.find((item) => cartLineKey(item) === key)
+    if (found) {
+      found.qty = Math.min(999, found.qty + safeQty)
+      if (line.name) found.name = line.name
+      if (line.price >= 0) found.price = line.price
+      if (line.compare !== undefined) found.compare = line.compare
+      else delete found.compare
+      if (line.image !== undefined) found.image = line.image
+    } else {
+      lines.push({ ...line, qty: safeQty })
+    }
+  }
   write(lines)
 }
 
