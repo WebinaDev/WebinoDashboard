@@ -465,6 +465,23 @@ jobs:
         with:
           clean: true
 
+      - name: Stage an isolated backend/.env
+        run: |
+          # This job is separate from the focused backend job, so stage the same
+          # disposable sqlite-only environment before copying it into both trees.
+          cat > backend/.env <<'EOF'
+          APP_NAME=webino-test
+          APP_ENV=testing
+          APP_KEY=base64:2fl+KtvkdphvQyEf+2j0LQ8xKZ5nK5nK5nK5nK5nK5n=
+          APP_DEBUG=true
+          DB_CONNECTION=sqlite
+          DB_DATABASE=:memory:
+          CACHE_STORE=array
+          SESSION_DRIVER=array
+          QUEUE_CONNECTION=sync
+          MAIL_MAILER=array
+          EOF
+          git check-ignore -q backend/.env || { echo "::error::backend/.env is not gitignored"; exit 1; }
 
       - name: Resolve PHP image and Composer
         run: bash scripts/ci/resolve-php-composer.sh
@@ -558,6 +575,14 @@ jobs:
           # The lock must be untouched; install must never resolve anything new.
           git diff --exit-code backend/composer.lock \
             || { echo "::error::composer.lock changed during install"; exit 1; }
+          # PHPUnit spawns child PHP processes, so a CLI -d flag on artisan does
+          # not reach the test process; mount an ini override into both containers.
+          printf 'memory_limit=1G\n' > "$RUNNER_TEMP/phpunit-memory-limit.ini"
+          MEMORY_LIMIT=$(docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$RUNNER_TEMP/phpunit-memory-limit.ini:/usr/local/etc/php/conf.d/zz-gate-memory-limit.ini:ro" \
+            --entrypoint php "$PHP_IMAGE" -r 'echo ini_get("memory_limit");')
+          test "$MEMORY_LIMIT" = "1G" || { echo "::error::PHPUnit ini override did not apply (memory_limit=$MEMORY_LIMIT)"; exit 1; }
+          echo "PHP_MEMORY_INI=$RUNNER_TEMP/phpunit-memory-limit.ini" >> "$GITHUB_ENV"
           cp -a backend/vendor "$BASE_TREE/backend/vendor"
           # Neither tree has these after a fresh checkout/archive; Laravel will not boot
           # without them (this is what kept the base run from reaching phpunit).
@@ -585,12 +610,13 @@ jobs:
           echo "=== base tree: artisan smoke test ==="
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" php artisan --version
-          # The full suite can exceed PHP CLI's 128 MiB default; apply the same
-          # bounded memory limit to both trees so the comparison reaches PHPUnit.
+          # The full suite can exceed PHP CLI's 128 MiB default; the mounted ini
+          # override also reaches PHPUnit's child process on both sides.
           # Same vendor, same phpunit.xml (sqlite :memory:), only the source tree differs.
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PHP_MEMORY_INI:/usr/local/etc/php/conf.d/zz-gate-memory-limit.ini:ro" \
             -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" \
-            sh -lc 'php -d memory_limit=512M artisan test --no-ansi --log-junit /app/storage/base-junit.xml' > "$RUNNER_TEMP/base.log" 2>&1
+            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/base-junit.xml' > "$RUNNER_TEMP/base.log" 2>&1
           echo "base EXIT=$?"
           tail -25 "$RUNNER_TEMP/base.log"
           cp "$BASE_TREE/backend/storage/base-junit.xml" "$RUNNER_TEMP/base-junit.xml" 2>/dev/null \
@@ -627,8 +653,9 @@ jobs:
         run: |
           set +e
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PHP_MEMORY_INI:/usr/local/etc/php/conf.d/zz-gate-memory-limit.ini:ro" \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-            sh -lc 'php -d memory_limit=512M artisan test --no-ansi --log-junit /app/storage/branch-junit.xml' > "$RUNNER_TEMP/branch.log" 2>&1
+            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/branch-junit.xml' > "$RUNNER_TEMP/branch.log" 2>&1
           echo "branch EXIT=$?"
           tail -15 "$RUNNER_TEMP/branch.log"
           cp backend/storage/branch-junit.xml "$RUNNER_TEMP/branch-junit.xml" 2>/dev/null \
