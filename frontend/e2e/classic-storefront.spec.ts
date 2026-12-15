@@ -936,6 +936,17 @@ test.describe("classic storefront — public shop", () => {
     })
 
     test("login renders the classic split-screen sign-in", async ({ page }) => {
+      // This spec covers the theme-specific login shell, not the public tenant API
+      // (which the package/cart specs exercise live). Give the client a stable,
+      // known classic tenant so a transient API lookup failure cannot silently
+      // switch this page to the dashboard login between the first run and retry.
+      await page.route(/\/api\/v1\/public\/tenant(?:\?.*)?$/, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ data: { name: "E2E Store", active_theme_slug: "shop-classic" } }),
+        })
+      })
       // A storefront `next` is what selects the classic branch (see LoginPage.tsx);
       // a bare /login is the dashboard's own form, which is out of scope here.
       await page.goto("/login?next=%2Fwishlist", { waitUntil: "domcontentloaded" })
