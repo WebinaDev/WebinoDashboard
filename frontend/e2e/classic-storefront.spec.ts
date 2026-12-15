@@ -1137,19 +1137,35 @@ test.describe("classic storefront — public shop", () => {
       expectNoBrowserProblems(problems)
     })
 
-    test("package widget keeps its item list, live price and add action usable on mobile", async ({ page }) => {
-      // Read the disposable store's real package once, then replay that response
-      // to the browser. This keeps the mobile-layout assertion deterministic when
-      // a browser-side fetch transiently fails; live API pricing and package-add
-      // behaviour are also covered by the desktop specs above.
-      const packageResponse = await page.request.get(`${baseURL}/api/v1/public/packages`)
-      expect(packageResponse.status(), "the public package API did not respond").toBe(200)
-      const packagePayload = await packageResponse.json() as {
-        data?: { items?: Array<{ id: number; title: string; final_total_minor: number; items: unknown[] }> }
+    test("package widget keeps its item list, price and add action usable on mobile", async ({ page }) => {
+      // This spec isolates responsive rendering with a deterministic package;
+      // live API pricing and package-add behaviour are exercised by the desktop
+      // specs above. Avoid spending a second live request on this layout-only
+      // check late in the serial browser run, when the disposable API is throttled.
+      const mobilePackageTotal = 1_600
+      const packagePayload = {
+        data: {
+          items: [{
+            id: 9001,
+            title: "پکیج نمونهٔ فروشگاه",
+            discount_type: "percentage",
+            discount_value: 10,
+            timer_ends_at: new Date(Date.now() + 3_600_000).toISOString(),
+            cta_label: "افزودن پکیج نمونه",
+            sort_order: 0,
+            items: [
+              { id: 9002, product_id: 9002, qty: 1, name: "محصول نمونه یک", regular_price_minor: 1_000, price_minor: 900, regular_line_total_minor: 1_000, line_total_minor: 900, on_sale: true },
+              { id: 9003, product_id: 9003, qty: 1, name: "محصول نمونه دو", regular_price_minor: 1_000, price_minor: 900, regular_line_total_minor: 1_000, line_total_minor: 900, on_sale: true },
+            ],
+            regular_total_minor: 2_000,
+            items_total_minor: 1_800,
+            discount_minor: 200,
+            final_total_minor: mobilePackageTotal,
+            discount_percent: 10,
+            is_available: true,
+          }],
+        },
       }
-      const bundle = packagePayload.data?.items?.find((item) => item.title === "پکیج نمونهٔ فروشگاه")
-      expect(bundle, "the mobile layout fixture must come from the live seeded package").toBeTruthy()
-      expect(bundle!.items).toHaveLength(2)
       await page.route("**/api/v1/public/packages", async (route) => {
         await route.fulfill({
           status: 200,
@@ -1161,9 +1177,9 @@ test.describe("classic storefront — public shop", () => {
       await reachable(page)
       const widget = page.locator(".sc-pack").first()
       await expect(widget, "the mobile builder template omitted its package widget").toBeVisible({ timeout: 15_000 })
-      await expect(widget).toContainText(bundle!.title)
+      await expect(widget).toContainText("پکیج نمونهٔ فروشگاه")
       await expect(widget.locator(".sc-pack__items > li")).toHaveCount(2)
-      await expect.poll(async () => amountOf(await widget.locator(".sc-pack__total strong").innerText())).toBe(bundle!.final_total_minor)
+      await expect.poll(async () => amountOf(await widget.locator(".sc-pack__total strong").innerText())).toBe(mobilePackageTotal)
       await expect(widget.locator(".sc-pack__timer")).toContainText(/زمان باقی‌مانده/)
       const button = widget.getByRole("button", { name: "افزودن پکیج نمونه" })
       await expect(button).toBeVisible()
