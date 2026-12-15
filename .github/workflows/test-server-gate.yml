@@ -159,25 +159,8 @@ jobs:
           git check-ignore -q backend/.env || { echo "::error::backend/.env is not gitignored"; exit 1; }
 
 
-      - name: Resolve php image
-        run: |
-          IMG=""
-          while IFS= read -r CANDIDATE; do
-            [ -n "$CANDIDATE" ] || continue
-            if docker run --rm --entrypoint sh "$CANDIDATE" -c \
-                'command -v php >/dev/null 2>&1 && command -v composer >/dev/null 2>&1' >/dev/null 2>&1; then
-              IMG="$CANDIDATE"
-              break
-            fi
-          done < <(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
-            | grep -i php | awk '{print $2}' | awk '!seen[$0]++')
-          if [ -z "$IMG" ]; then
-            echo "::error::no cached PHP image with both php and Composer available"
-            docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php || true
-            exit 1
-          fi
-          echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
-          echo "resolved PHP image with php+composer: $IMG"
+      - name: Resolve PHP image and Composer
+        run: bash scripts/ci/resolve-php-composer.sh
 
       - name: Composer install
         env:
@@ -195,8 +178,10 @@ jobs:
           echo "cache dir: $(du -sh "$RUNNER_TEMP/composer-cache" 2>/dev/null | cut -f1 || echo empty)"
           {
             echo "=== composer version ==="
-            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-              composer --version 2>&1 | head -3
+            docker run --rm --user "$(id -u):$(id -g)" \
+              -v "$PWD/backend:/app" -w /app \
+              -v "$COMPOSER_PHAR:/opt/composer.phar:ro" \
+              "$PHP_IMAGE" php /opt/composer.phar --version 2>&1 | head -3
             echo "=== install ==="
           } > "$LOG" 2>&1
           # Keep the lockfile authoritative: `composer install` never updates it.
@@ -207,8 +192,9 @@ jobs:
             -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
             -v "$PWD/backend:/app" -w /app \
             -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            -v "$COMPOSER_PHAR:/opt/composer.phar:ro" \
             "$PHP_IMAGE" \
-            composer install --no-interaction --prefer-dist --no-progress --no-scripts --no-ansi \
+            php /opt/composer.phar install --no-interaction --prefer-dist --no-progress --no-scripts --no-ansi \
             >> "$LOG" 2>&1
           CODE=$?
           echo "=== install EXIT=$CODE ===" >> "$LOG"
@@ -480,25 +466,8 @@ jobs:
           clean: true
 
 
-      - name: Resolve php image
-        run: |
-          IMG=""
-          while IFS= read -r CANDIDATE; do
-            [ -n "$CANDIDATE" ] || continue
-            if docker run --rm --entrypoint sh "$CANDIDATE" -c \
-                'command -v php >/dev/null 2>&1 && command -v composer >/dev/null 2>&1' >/dev/null 2>&1; then
-              IMG="$CANDIDATE"
-              break
-            fi
-          done < <(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
-            | grep -i php | awk '{print $2}' | awk '!seen[$0]++')
-          if [ -z "$IMG" ]; then
-            echo "::error::no cached PHP image with both php and Composer available"
-            docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php || true
-            exit 1
-          fi
-          echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
-          echo "resolved PHP image with php+composer: $IMG"
+      - name: Resolve PHP image and Composer
+        run: bash scripts/ci/resolve-php-composer.sh
 
       - name: Materialise the base tree
         env:
@@ -577,8 +546,9 @@ jobs:
             -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
             -v "$PWD/backend:/app" -w /app \
             -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            -v "$COMPOSER_PHAR:/opt/composer.phar:ro" \
             "$PHP_IMAGE" \
-            composer install --no-interaction --prefer-dist --no-progress --no-scripts --no-ansi
+            php /opt/composer.phar install --no-interaction --prefer-dist --no-progress --no-scripts --no-ansi
           # No `set +e` here, so use an explicit status: a silent network failure
           # must not hand an empty vendor/ to the two suites.
           CODE=$?
@@ -786,25 +756,8 @@ jobs:
           clean: true
 
 
-      - name: Resolve php image
-        run: |
-          IMG=""
-          while IFS= read -r CANDIDATE; do
-            [ -n "$CANDIDATE" ] || continue
-            if docker run --rm --entrypoint sh "$CANDIDATE" -c \
-                'command -v php >/dev/null 2>&1 && command -v composer >/dev/null 2>&1' >/dev/null 2>&1; then
-              IMG="$CANDIDATE"
-              break
-            fi
-          done < <(docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
-            | grep -i php | awk '{print $2}' | awk '!seen[$0]++')
-          if [ -z "$IMG" ]; then
-            echo "::error::no cached PHP image with both php and Composer available"
-            docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -i php || true
-            exit 1
-          fi
-          echo "PHP_IMAGE=$IMG" >> "$GITHUB_ENV"
-          echo "resolved PHP image with php+composer: $IMG"
+      - name: Resolve PHP image and Composer
+        run: bash scripts/ci/resolve-php-composer.sh
 
       - name: Node
         run: |
@@ -830,8 +783,9 @@ jobs:
             -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
             -v "$PWD/backend:/app" -w /app \
             -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            -v "$COMPOSER_PHAR:/opt/composer.phar:ro" \
             "$PHP_IMAGE" \
-            composer install --no-interaction --prefer-dist --no-progress > "$LOG" 2>&1
+            php /opt/composer.phar install --no-interaction --prefer-dist --no-progress > "$LOG" 2>&1
           CODE=$?
           tail -20 "$LOG"
           if [ "$CODE" -ne 0 ]; then
