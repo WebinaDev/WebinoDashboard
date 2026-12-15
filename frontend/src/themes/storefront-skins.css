@@ -4874,6 +4874,12 @@
   color: var(--sf-navy);
 }
 
+.sf-skin-shop-classic .sc-cart__totals-coupon-discount dd,
+.sf-skin-shop-classic .sc-cart__totals-membership-discount dd,
+.sf-skin-shop-classic .sc-cart__totals-package-discount dd {
+  color: var(--sf-red);
+}
+
 .sf-skin-shop-classic .sc-cart__totals-final {
   margin-top: 0.3rem;
   border-top: 1px solid var(--sf-border);

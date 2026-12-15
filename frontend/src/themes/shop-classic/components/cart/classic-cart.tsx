@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState, useSyncExternalStore } from "react"
+import { useMemo, useState, useSyncExternalStore } from "react"
 
 import { resolveProductState, type ShopProduct } from "@/builder/catalog"
 import { toneClass } from "@/builder/catalog"
@@ -12,6 +12,7 @@ import { cartLineKey, cartServerSnapshot, cartSnapshot, setQty, subscribeCart } 
 import { previewCoupon, readStoredCoupon, storeCoupon } from "@/builder/storefront/coupon"
 import { serverLinePrice, useServerCart } from "@/builder/storefront/actions"
 import { quietApi } from "@/builder/storefront/session"
+import { usePublicPackageQuote } from "@/builder/storefront/use-packages"
 
 import { useShopClassicSettings } from "../../lib/settings-client"
 import { IconBag, IconChevronLeft, IconClose } from "../header/icons"
@@ -44,8 +45,18 @@ export function ClassicCartPage() {
   // Guests keep their lines in localStorage; signed-in buyers in the server cart.
   const local = useSyncExternalStore(subscribeCart, cartSnapshot, cartServerSnapshot)
   const [coupon, setCoupon] = useState<string>(() => readStoredCoupon() ?? "")
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null)
   const [couponNote, setCouponNote] = useState<string | null>(null)
+  const [couponDiscountRaw, setCouponDiscountRaw] = useState(0)
   const [busy, setBusy] = useState(false)
+  const guestQuoteItems = useMemo(() => local.map((line) => ({
+    product_id: Number(line.productId) || 0,
+    product_variant_id: line.variantId ?? null,
+    quantity: line.qty,
+  })), [local])
+  // The active shop-classic cart renders its own cart UI, so quote guest packages here
+  // rather than only in the shared/ecommerce cart components.
+  const guestPackageQuote = usePublicPackageQuote(guestQuoteItems, auth !== "auth")
 
   const serverLines: Line[] = (cart?.items ?? []).map((item) => {
     const priced = serverLinePrice(cart, item)
@@ -72,9 +83,23 @@ export function ClassicCartPage() {
   }))
   const lines = auth === "auth" ? serverLines : guestLines
 
-  const subtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0)
+  const lineSubtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0)
+  const subtotal = auth === "auth" && cart?.pricing?.subtotal_minor != null
+    ? cart.pricing.subtotal_minor
+    : guestPackageQuote?.subtotal_minor ?? lineSubtotal
+  const couponDiscount = Math.min(Math.max(0, couponDiscountRaw), Math.max(0, subtotal))
+  const membershipDiscountRaw = auth === "auth" ? Math.max(0, cart?.membership_discount?.discount_minor ?? 0) : 0
+  const membershipDiscount = Math.min(membershipDiscountRaw, Math.max(0, subtotal - couponDiscount))
+  const packageDiscountRaw = auth === "auth"
+    ? Math.max(0, cart?.package_discount_minor ?? cart?.package_discount?.discount_minor ?? 0)
+    : Math.max(0, guestPackageQuote?.package_discount_minor ?? 0)
+  const packageDiscount = Math.min(packageDiscountRaw, Math.max(0, subtotal - couponDiscount - membershipDiscount))
+  const packageDiscountLabel = cart?.package_discount?.label
+    || guestPackageQuote?.package_discount?.label
+    || (guestPackageQuote?.package_discount?.title ? `تخفیف پکیج «${guestPackageQuote.package_discount.title}»` : "تخفیف پکیج")
+  const membershipDiscountLabel = cart?.membership_discount?.label || "تخفیف عضویت"
   const shipping = 0
-  const total = subtotal + shipping
+  const total = Math.max(0, subtotal - couponDiscount - membershipDiscount - packageDiscount) + shipping
   const threshold = Number(commerce.free_shipping_threshold ?? 0)
   const remaining = Math.max(0, threshold - subtotal)
   const progress = threshold > 0 ? Math.min(100, Math.round((subtotal / threshold) * 100)) : 100
@@ -109,9 +134,13 @@ export function ClassicCartPage() {
     const preview = await previewCoupon(code, subtotal).catch(() => null)
     if (preview?.ok) {
       storeCoupon(code)
+      setAppliedCoupon(code)
+      setCouponDiscountRaw(Math.max(0, Number(preview.data.discount_minor) || 0))
       setCouponNote("کد تخفیف اعمال شد.")
     } else {
       storeCoupon(null)
+      setAppliedCoupon(null)
+      setCouponDiscountRaw(0)
       setCouponNote("این کد تخفیف معتبر نیست.")
     }
   }
@@ -220,6 +249,24 @@ export function ClassicCartPage() {
                     <dt>هزینه ارسال</dt>
                     <dd>{shipping > 0 ? money.text(shipping) : "رایگان"}</dd>
                   </div>
+                  {couponDiscount > 0 && appliedCoupon ? (
+                    <div className="sc-cart__totals-coupon-discount">
+                      <dt>تخفیف کد {appliedCoupon}</dt>
+                      <dd>−{money.text(couponDiscount)}</dd>
+                    </div>
+                  ) : null}
+                  {membershipDiscount > 0 ? (
+                    <div className="sc-cart__totals-membership-discount">
+                      <dt>{membershipDiscountLabel}</dt>
+                      <dd>−{money.text(membershipDiscount)}</dd>
+                    </div>
+                  ) : null}
+                  {packageDiscount > 0 ? (
+                    <div className="sc-cart__totals-package-discount" data-testid="package-discount">
+                      <dt>{packageDiscountLabel}</dt>
+                      <dd>−{money.text(packageDiscount)}</dd>
+                    </div>
+                  ) : null}
                   <div className="sc-cart__totals-final">
                     <dt>مبلغ قابل پرداخت</dt>
                     <dd>{money.text(total)}</dd>

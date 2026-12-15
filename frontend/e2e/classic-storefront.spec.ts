@@ -182,19 +182,19 @@ test.describe("classic storefront — public shop", () => {
     const quoteData = quotePayload.data ?? quotePayload
     expect(Number(quoteData.package_discount_minor), "the guest cart API quote did not include a package discount").toBeGreaterThan(0)
 
-    const packageDiscountRow = page.locator(".sfc-summary__row--discount").filter({ hasText: "تخفیف پکیج" })
+    const packageDiscountRow = page.locator(".sc-cart__totals-package-discount").filter({ hasText: "تخفیف پکیج" })
     await expect(packageDiscountRow, "the guest cart did not show its server-quoted package discount").toBeVisible({ timeout: 30_000 })
     const oneSetDiscount = amountOf(await packageDiscountRow.innerText())
     expect(oneSetDiscount).toBeGreaterThan(0)
 
     // A guest can change quantities in the same cart UI; the package quote must
     // follow the completed sets rather than keep the package-card's stale amount.
-    const guestLines = page.locator(".sfc-cart-line")
+    const guestLines = page.locator(".sc-cart__row")
     await expect(guestLines).toHaveCount(2)
     for (let index = 0; index < 2; index += 1) {
       const line = guestLines.nth(index)
       await line.getByRole("button", { name: "افزایش" }).click()
-      await expect.poll(async () => amountOf(await line.locator(".sfc-stepper__value").innerText())).toBe(2)
+      await expect.poll(async () => amountOf(await line.locator(".sc-cart__stepper > span").innerText())).toBe(2)
     }
     await expect.poll(async () => amountOf(await packageDiscountRow.innerText()), {
       message: "the guest package quote did not double when the cart quantity completed a second set",
@@ -355,17 +355,16 @@ test.describe("classic storefront — public shop", () => {
     expect(oneSetDiscount).toBeGreaterThan(0)
 
     await page.goto(`${baseURL}/cart`, { waitUntil: "domcontentloaded" })
-    const cartRows = page.locator(".sfc-cart-line")
+    const cartRows = page.locator(".sc-cart__row")
     await expect(cartRows).toHaveCount(bundle!.items.length, { timeout: 15_000 })
-    await expect(page.locator(".sfc-cart__guest")).toHaveCount(0)
-    const packageRow = page.locator(".sfc-summary__row--discount").filter({ hasText: "تخفیف پکیج" })
+    const packageRow = page.locator(".sc-cart__totals-package-discount").filter({ hasText: "تخفیف پکیج" })
     await expect(packageRow, "the signed-in cart did not show its server package discount").toBeVisible()
     expect(amountOf(await packageRow.innerText())).toBe(oneSetDiscount)
 
     for (let index = 0; index < bundle!.items.length; index += 1) {
       const row = cartRows.nth(index)
       await row.getByRole("button", { name: "افزایش" }).click()
-      await expect.poll(async () => amountOf(await row.locator(".sfc-stepper__value").innerText())).toBe(2)
+      await expect.poll(async () => amountOf(await row.locator(".sc-cart__stepper > span").innerText())).toBe(2)
     }
     await expect.poll(async () => amountOf(await packageRow.innerText()), {
       message: "the signed-in package discount did not follow the second completed set",
@@ -374,12 +373,12 @@ test.describe("classic storefront — public shop", () => {
 
     // Apply the coupon through the visible cart form and ensure all three independent
     // discounts remain visible and bounded by the server-priced subtotal.
-    const couponInput = page.locator(".sfc-coupon input")
+    const couponInput = page.locator(".sc-cart__coupon input")
     await expect(couponInput).toBeVisible()
     await couponInput.fill(couponCode)
-    await page.locator(".sfc-coupon button").click()
-    const couponRow = page.locator(".sfc-summary__row--discount").filter({ hasText: couponCode })
-    const memberRow = page.locator(".sfc-summary__row--discount").filter({ hasText: "عضویت" })
+    await page.locator(".sc-cart__coupon button").click()
+    const couponRow = page.locator(".sc-cart__totals-coupon-discount").filter({ hasText: couponCode })
+    const memberRow = page.locator(".sc-cart__totals-membership-discount").filter({ hasText: "عضویت" })
     await expect(couponRow, "the visible cart did not apply the coupon").toBeVisible()
     await expect(memberRow, "the visible cart did not show the membership discount").toBeVisible()
     await expect(packageRow).toBeVisible()
@@ -440,9 +439,9 @@ test.describe("classic storefront — public shop", () => {
       expect(updatePrice.status(), "could not change the catalog price during the cart session").toBe(200)
 
       await page.reload({ waitUntil: "domcontentloaded" })
-      const repricedRow = page.locator(".sfc-cart-line").filter({ hasText: simpleItem!.name })
+      const repricedRow = page.locator(".sc-cart__row").filter({ hasText: simpleItem!.name })
       await expect(repricedRow).toBeVisible()
-      const repricedUiAmount = repricedRow.locator(".sfc-cart-line__price")
+      const repricedUiAmount = repricedRow.locator(".sc-cart__price")
       await expect(repricedUiAmount).toBeVisible()
 
       const repricedCartResponse = await page.request.get(`${baseURL}/api/v1/cart`, { headers })

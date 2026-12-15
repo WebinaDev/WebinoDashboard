@@ -1293,7 +1293,9 @@ jobs:
                   const changed = await fetch("http://127.0.0.1:3080/api/v1/auth/change-password", {
                     method: "POST",
                     headers: {
-                      "authorization": `Bearer ${token}`,
+                      // Exercise the real storefront cookie path through the API rewrite.
+                      cookie: `webino_auth_token=${token}`,
+                      origin: "http://127.0.0.1:3080",
                       "content-type": "application/json",
                       accept: "application/json",
                       "X-Requested-With": "XMLHttpRequest",
@@ -1307,7 +1309,10 @@ jobs:
                 }
 
                 const gateResponse = await fetch("http://127.0.0.1:3080/api/v1/auth/gate", {
-                  headers: { "authorization": `Bearer ${token}`, accept: "application/json" },
+                  headers: {
+                    cookie: `webino_auth_token=${token}`,
+                    accept: "application/json",
+                  },
                 });
                 const gatePayload = await gateResponse.json().catch(() => null);
                 const gate = gatePayload?.data ?? gatePayload;
