@@ -74,12 +74,17 @@ final class ThemeCatalog
     public static function all(): array
     {
         return [
+            self::entry('shop-classic', 'کلاسیک', 'Classic', ['ecommerce', 'coffee'], false, 1),
             self::entry('ecommerce-starter', 'فروشگاه — استارتر', 'E-commerce starter', ['ecommerce', 'coffee'], false, 0),
             self::entry('ecommerce-default', 'فروشگاه — پیش‌فرض', 'E-commerce default', ['ecommerce', 'coffee'], false, 1),
             self::entry('ecommerce-demo-v1', 'فروشگاه — دمو ۱', 'E-commerce demo v1', ['ecommerce', 'coffee'], true, 2),
-            self::entry('ecommerce-classic', 'فروشگاه — کلاسیک', 'Classic e-commerce', ['ecommerce', 'coffee'], false, 3),
+            self::entry('ecommerce-classic', 'کلاسیک (نسخه قدیمی)', 'Classic e-commerce', ['ecommerce', 'coffee'], false, 3),
             self::entry('ecommerce-vivid', 'فروشگاه رنگی', 'Vivid storefront', ['ecommerce', 'coffee'], false, 4),
-            self::entry('magazine-default', 'مجله — پیش‌فرض', 'Magazine default', ['magazine'], false, 1),
+            // «blog» reuses the magazine theme (SiteTypeProfiles['blog']['theme']),
+            // so it must be *allowed* for blog too — otherwise resolveDefaultSlug
+            // returns a theme isAllowedForSiteType() rejects and applySiteType()
+            // can never install it.
+            self::entry('magazine-default', 'مجله — پیش‌فرض', 'Magazine default', ['magazine', 'blog'], false, 1),
             self::entry('magazine-demo-v1', 'مجله — دمو ۱', 'Magazine demo v1', ['magazine'], true, 2),
             self::entry('cafe-starter', 'کافه — استارتر', 'Cafe starter', ['cafe'], false, 0),
             self::entry('cafe-default', 'کافه — پیش‌فرض', 'Cafe default', ['cafe'], false, 1),
@@ -102,6 +107,13 @@ final class ThemeCatalog
     {
         if (! is_string($siteTypeSlug) || $siteTypeSlug === '' || ! SiteTypeProfiles::isValid($siteTypeSlug)) {
             return null;
+        }
+
+        // The rebuilt «کلاسیک» theme is the default storefront for every new shop
+        // (ecommerce + coffee). Existing sites keep their valid active theme —
+        // TenantActivationService only applies this when the tenant has no usable theme.
+        if (in_array($siteTypeSlug, ['ecommerce', 'coffee'], true)) {
+            return 'shop-classic';
         }
 
         return SiteTypeProfiles::all()[$siteTypeSlug]['theme'] ?? null;

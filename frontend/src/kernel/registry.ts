@@ -29,10 +29,10 @@ export const SITE_TYPES: {
   name_en: string
   default_theme_slug: string
 }[] = [
-  { slug: "ecommerce", name_fa: "فروشگاه اینترنتی", name_en: "E-commerce", default_theme_slug: "ecommerce-starter" },
+  { slug: "ecommerce", name_fa: "فروشگاه اینترنتی", name_en: "E-commerce", default_theme_slug: "shop-classic" },
   { slug: "magazine", name_fa: "مجله آموزشی", name_en: "Educational Magazine", default_theme_slug: "magazine-default" },
   { slug: "cafe", name_fa: "کافه و رستوران", name_en: "Cafe & Restaurant", default_theme_slug: "cafe-starter" },
-  { slug: "coffee", name_fa: "قهوه", name_en: "Coffee", default_theme_slug: "ecommerce-starter" },
+  { slug: "coffee", name_fa: "قهوه", name_en: "Coffee", default_theme_slug: "shop-classic" },
   { slug: "resume", name_fa: "رزومه", name_en: "Resume", default_theme_slug: "resume-default" },
   { slug: "blog", name_fa: "وبلاگ", name_en: "Blog", default_theme_slug: "magazine-default" },
   { slug: "corporate", name_fa: "شرکتی", name_en: "Corporate", default_theme_slug: "corporate-default" },

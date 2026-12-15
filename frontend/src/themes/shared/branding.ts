@@ -1,6 +1,33 @@
 import type { ClassicThemeSettings, SiteBrandPalette, SiteBranding, StorefrontAppearanceColors } from "@/kernel/theme-types"
 
-/** Parisma-like classic storefront defaults (light). */
+/**
+ * Neutral storefront palette shipped to every new site.
+ *
+ * Deliberately colourless-brand: it must not reproduce any particular customer's
+ * identity. This used to be `PARISMA_PALETTE`, with the reference store's pink
+ * (#e775ae) and navy (#021959) as the default for every tenant — one store's brand
+ * pushed into every other site's starting point. The reference values are kept in
+ * `PARISMA_PALETTE` below for the admin preview only, never as a default.
+ */
+export const NEUTRAL_SITE_PALETTE: SiteBrandPalette = {
+  primary: "#0f8a8f",
+  secondary: "#1f2937",
+  accent: "#0f8a8f",
+  bg: "#ffffff",
+  surface: "#f3f5f8",
+  text: "#111827",
+  muted: "#4b5563",
+  text3: "#8b97b3",
+  navy: "#1f2937",
+  header: "#ffffff",
+  footer: "#ffffff",
+  border: "#e8edf3",
+}
+
+/**
+ * The reference store's identity, kept ONLY so the admin preview and colour maths
+ * have a stable baseline. Never assign this as a site default.
+ */
 export const PARISMA_PALETTE: SiteBrandPalette = {
   primary: "#e775ae",
   secondary: "#021959",
@@ -28,7 +55,7 @@ export const DEFAULT_SITE_BRANDING: SiteBranding = {
   font_body: "yekan-bakh",
   font_heading: "yekan-bakh",
   font_ui: "yekan-bakh",
-  palette: { ...PARISMA_PALETTE },
+  palette: { ...NEUTRAL_SITE_PALETTE },
   appearance: null,
 }
 
@@ -231,7 +258,7 @@ export function storefrontStyleCss(
 ): string {
   const isolate = shellIsolationCss(branding)
   // Classic storefront only — extra skin tokens on top of isolation.
-  if (themeSlug !== "ecommerce-classic") {
+  if (themeSlug !== "ecommerce-classic" && themeSlug !== "shop-classic") {
     // Magazine / builder academies (and other non-classic shells) still need
     // expressive brand atmosphere — otherwise pages look like blank chrome.
     if (themeSlug === "magazine-default" || themeSlug === "resume-default" || !themeSlug) {
@@ -246,7 +273,11 @@ export function storefrontStyleCss(
   const pink = p.primary
   const pinkHover = p.accent
   const navy = p.navy ?? p.secondary
-  const scopes = [".sf-shell.sf-skin-classic", ".sf-classic", ".wb-canvas.sf-skin-classic"]
+  const classicScopes =
+    themeSlug === "shop-classic"
+      ? [".sf-shell.sf-skin-shop-classic", ".sf-shop", ".wb-canvas.sf-skin-shop-classic"]
+      : [".sf-shell.sf-skin-classic", ".sf-classic", ".wb-canvas.sf-skin-classic"]
+  const scopes = classicScopes
   const scope = scopes.join(", ")
   // A descendant selector must be appended to EVERY scope item. `${scope} .x` on a
   // comma list only scopes the last item and turns the others into bare matches —
@@ -254,12 +285,20 @@ export function storefrontStyleCss(
   const within = (descendant: string) => scopes.map((s) => `${s} ${descendant}`).join(", ")
   // Must mirror the dark selector in parity.css: storefront scheme attribute only,
   // never the dashboard/OS `html.dark` class.
-  const darkScope = [
-    '.sf-shell.sf-skin-classic[data-sf-scheme="dark"]',
-    '[data-sf-scheme="dark"] .sf-classic',
-    '[data-sf-scheme="dark"] .wb-canvas.sf-skin-classic',
-    '.wb-canvas.sf-skin-classic[data-sf-scheme="dark"]',
-  ].join(", ")
+  const darkScope = (themeSlug === "shop-classic"
+    ? [
+        '.sf-shell.sf-skin-shop-classic[data-sf-scheme="dark"]',
+        '[data-sf-scheme="dark"] .sf-shop',
+        '[data-sf-scheme="dark"] .wb-canvas.sf-skin-shop-classic',
+        '.wb-canvas.sf-skin-shop-classic[data-sf-scheme="dark"]',
+      ]
+    : [
+        '.sf-shell.sf-skin-classic[data-sf-scheme="dark"]',
+        '[data-sf-scheme="dark"] .sf-classic',
+        '[data-sf-scheme="dark"] .wb-canvas.sf-skin-classic',
+        '.wb-canvas.sf-skin-classic[data-sf-scheme="dark"]',
+      ]
+  ).join(", ")
 
   const fontSize = Number(typo.font_size ?? 14)
   const lineHeight = Number(typo.line_height ?? 1.7)

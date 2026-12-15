@@ -4,12 +4,17 @@ import { ThemeSlot } from "@/builder/theme/ThemeSlot"
 import { activeThemeSlug } from "@/builder/public-document"
 import { getServerTranslations, resolveServerLocale } from "@/lib/server-translations"
 import { formatDate, normalizeUiLocale } from "@/lib/locale"
-import { ClassicBlogArchive, ClassicBlogSingle } from "@/themes/ecommerce-classic/components/ClassicBlog"
+import { ClassicBlogArchive, ClassicBlogSingle } from "@/themes/ecommerce-classic/components/classic-blog"
+import { isClassicStorefront } from "@/lib/storefront-theme"
+import dynamic from "next/dynamic"
 import { SiteContentDetail } from "@/themes/shared/content/SiteContentDetail"
 import { SiteContentGrid } from "@/themes/shared/content/SiteContentGrid"
 import { SiteEmptyState } from "@/themes/shared/content/SiteEmptyState"
 
 export const revalidate = 60
+
+const ClassicBlogArchivePage = dynamic(() => import("@/themes/shop-classic/components/blog/classic-blog").then((m) => m.ClassicBlogArchivePage))
+const ClassicBlogSinglePage = dynamic(() => import("@/themes/shop-classic/components/blog/classic-blog").then((m) => m.ClassicBlogSinglePage))
 
 /** Next may leave non-ASCII catch-all segments percent-encoded; decode once before API encode. */
 function decodeBlogSlug(raw: string | undefined): string {
@@ -58,7 +63,7 @@ export default async function Page({ route }: { route: ResolvedSiteRoute }) {
   const t = await getServerTranslations("site")
   const locale = await resolveServerLocale()
   const theme = await activeThemeSlug()
-  const useClassic = theme === "ecommerce-classic" || theme === "ecommerce-default"
+  const useClassic = isClassicStorefront(theme) || theme === "ecommerce-default"
   const slug = decodeBlogSlug(route.params?.slug)
 
   if (slug) {
@@ -71,6 +76,31 @@ export default async function Page({ route }: { route: ResolvedSiteRoute }) {
           actionHref="/blog"
           actionLabel={t("blog_back")}
         />
+      )
+    }
+    if (theme === "shop-classic") {
+      const [allPosts, mostViewed] = await Promise.all([
+        fetchPublicList<Post>("/api/v1/public/blog"),
+        fetchMostViewed(),
+      ])
+      const related = allPosts.filter((item) => item.slug !== post.slug).slice(0, 3)
+      return (
+        <ThemeSlot
+          kind="single_post"
+          tokens={{ title: post.title, excerpt: post.excerpt, body: post.body ?? post.excerpt }}
+          runtime={{ siteName: post.title, postSlug: post.slug }}
+        >
+          <ClassicBlogSinglePage
+            post={post}
+            related={related}
+            mostViewed={mostViewed.map((item) => ({
+              slug: item.slug,
+              name: item.name,
+              image: item.cover_image_url || item.image_url || null,
+            }))}
+            locale={locale}
+          />
+        </ThemeSlot>
       )
     }
     if (useClassic) {
@@ -115,6 +145,13 @@ export default async function Page({ route }: { route: ResolvedSiteRoute }) {
   }
 
   const posts = await fetchPublicList<Post>("/api/v1/public/blog")
+  if (theme === "shop-classic") {
+    return (
+      <ThemeSlot kind="archive">
+        <ClassicBlogArchivePage title={t("blog")} posts={posts} locale={locale} />
+      </ThemeSlot>
+    )
+  }
   if (useClassic) {
     return (
       <ThemeSlot kind="archive">

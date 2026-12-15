@@ -47,6 +47,8 @@ export type ShopProduct = {
   live: boolean
   inStock: boolean
   isNew?: boolean
+  /** The merchant marked this product featured (`is_featured` from the API). */
+  isFeatured?: boolean
   variants: ShopVariant[]
   installments: ShopInstallment[]
   faqs: Array<{ question: string; answer: string }>
@@ -65,6 +67,51 @@ export type ShopProduct = {
   englishName?: string | null
   /** Visible attribute rows for the «توضیحات تکمیلی» tab (item endpoint). */
   attributes?: Array<{ label: string; value: string; slug?: string }>
+  /**
+   * Product selling mode. `simple` is the default; the others switch the buy box:
+   * `variable` (variants), `external` (buy from a seller), `unavailable` (notify me),
+   * `call` (price on request) and `free`.
+   */
+  productType?: ShopProductType
+  /** Where `external` products send the buyer. */
+  externalUrl?: string | null
+  externalLabel?: string | null
+  /** Price-on-request phone number override. */
+  callNumber?: string | null
+}
+
+export type ShopProductType = "simple" | "variable" | "external" | "unavailable" | "call" | "free"
+
+const PRODUCT_TYPES: ShopProductType[] = ["simple", "variable", "external", "unavailable", "call", "free"]
+
+/**
+ * The product state the backend derived (`product_state`, with `product_type`
+ * kept as an alias for WP-imported rows). Undefined when the payload predates
+ * the contract — callers may then fall back to inference, but a real state,
+ * once present, always wins.
+ */
+function readProductType(raw: Record<string, unknown>): ShopProductType | undefined {
+  const meta = raw.meta && typeof raw.meta === "object" ? (raw.meta as Record<string, unknown>) : null
+  const value = String(raw.product_state ?? raw.product_type ?? meta?.product_type ?? "").trim()
+  return (PRODUCT_TYPES as string[]).includes(value) ? (value as ShopProductType) : undefined
+}
+
+/**
+ * The product's real state, as the backend reported it.
+ *
+ * `productType` is authoritative once present. The fallback mirrors the old
+ * inference order for payloads that predate the contract (cached responses,
+ * third-party feeds) — but it never turns a zero price into «call», because a
+ * free product is a real, purchasable state.
+ */
+export function resolveProductState(product: ShopProduct): ShopProductType {
+  if (product.productType) return product.productType
+  if (product.variants.length > 1) return "variable"
+  if (!product.inStock) return "unavailable"
+  if (product.price > 0) return "simple"
+  // No state and no price: we genuinely do not know, so ask rather than claim
+  // the item is free.
+  return "call"
 }
 
 export type ShopCategory = {
@@ -383,6 +430,7 @@ export function mapApiProduct(raw: ApiRecord, index: number, storeCurrency?: str
     live: true,
     inStock: !soldOut,
     isNew: raw.is_new === true,
+    isFeatured: raw.is_featured === true,
     variants,
     installments,
     faqs: mapFaqs(raw.faqs),
@@ -394,6 +442,10 @@ export function mapApiProduct(raw: ApiRecord, index: number, storeCurrency?: str
     sku: str(raw.sku) || null,
     englishName: str(raw.english_name) || null,
     attributes: mapAttributeRows(raw.attributes),
+    productType: readProductType(raw),
+    externalUrl: str(raw.external_url) || str((raw.meta as Record<string, unknown> | null)?.external_url) || null,
+    externalLabel: str(raw.external_label) || str((raw.meta as Record<string, unknown> | null)?.external_label) || null,
+    callNumber: str(raw.call_number) || str((raw.meta as Record<string, unknown> | null)?.call_number) || null,
   }
 }
 

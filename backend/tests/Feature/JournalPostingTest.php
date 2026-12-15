@@ -100,7 +100,7 @@ class JournalPostingTest extends TestCase
         return $entry;
     }
 
-    private function post(AccJournalEntry $entry)
+    private function postEntry(AccJournalEntry $entry)
     {
         return $this->actingAs($this->accountant)
             ->withHeaders($this->headers)
@@ -111,7 +111,7 @@ class JournalPostingTest extends TestCase
     {
         $entry = $this->draft([['debit' => 100], ['credit' => 100]]);
 
-        $this->post($entry)->assertOk();
+        $this->postEntry($entry)->assertOk();
 
         $this->assertSame('posted', (string) $entry->fresh()->status);
     }
@@ -120,7 +120,7 @@ class JournalPostingTest extends TestCase
     {
         $entry = $this->draft([['debit' => 500], ['credit' => 400]]);
 
-        $this->post($entry)->assertStatus(422);
+        $this->postEntry($entry)->assertStatus(422);
 
         $this->assertSame('draft', (string) $entry->fresh()->status, 'a refused entry must stay a draft');
     }
@@ -129,7 +129,7 @@ class JournalPostingTest extends TestCase
     {
         $entry = $this->draft([['debit' => 100]]);
 
-        $this->post($entry)->assertStatus(422);
+        $this->postEntry($entry)->assertStatus(422);
 
         $this->assertSame('draft', (string) $entry->fresh()->status);
     }
@@ -139,7 +139,7 @@ class JournalPostingTest extends TestCase
     {
         $entry = $this->draft([['debit' => 100, 'credit' => 100], ['debit' => 0, 'credit' => 0]]);
 
-        $this->post($entry)->assertStatus(422);
+        $this->postEntry($entry)->assertStatus(422);
 
         $this->assertSame('draft', (string) $entry->fresh()->status);
     }
@@ -147,7 +147,7 @@ class JournalPostingTest extends TestCase
     public function test_a_posted_entry_cannot_be_deleted(): void
     {
         $entry = $this->draft([['debit' => 100], ['credit' => 100]]);
-        $this->post($entry)->assertOk();
+        $this->postEntry($entry)->assertOk();
 
         $this->actingAs($this->accountant)
             ->withHeaders($this->headers)

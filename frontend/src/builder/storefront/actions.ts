@@ -55,6 +55,9 @@ export type ServerCart = {
   id: number
   items: ServerCartItem[]
   pricing?: ServerCartPricing
+  membership_discount?: { percent: number; discount_minor: number; label?: string } | null
+  package_discount?: { package_id: number; title: string; discount_minor: number; sets?: number; label?: string } | null
+  package_discount_minor?: number
 }
 
 export function useServerCart() {

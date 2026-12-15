@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Api\V1\ThemeBuilderController;
+use App\Kernel\ThemeCatalog;
 use App\Http\Controllers\Controller;
 use App\Kernel\SiteTypeProfiles;
 use App\Kernel\TenantActivationService;
@@ -27,7 +28,7 @@ class SetupController extends Controller
                     'slug' => $slug,
                     'name_fa' => $p['name_fa'],
                     'name_en' => $p['name_en'],
-                    'default_theme_slug' => $p['theme'],
+                    'default_theme_slug' => ThemeCatalog::suggestedDefaultForSiteType($slug),
                 ])->values(),
                 'tenant' => [
                     'id' => $tenant?->id,

@@ -1,6 +1,6 @@
 "use client"
 
-import { ClassicOrderTrack } from "@/themes/ecommerce-classic/components/ClassicPages"
+import { ClassicOrderTrack } from "@/themes/ecommerce-classic/components/classic-pages"
 import { useIsClassicSkin } from "@/builder/render/runtime"
 
 function FallbackTrack() {

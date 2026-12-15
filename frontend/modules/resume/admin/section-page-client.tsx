@@ -207,7 +207,7 @@ function ListPage({ section, standalone }: { section: SectionDef; standalone?: b
                     <span className="truncate font-medium">{rowTitle(section, r)}</span>
                     {r.is_placeholder ? <span className="rounded-full border border-dashed border-amber-500 px-2 py-0.5 text-[11px] text-amber-600 dark:text-amber-400">نمونه</span> : null}
                     {r.visibility === "private_link" ? <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px]"><Link2 className="size-3" />لینک خصوصی</span> : null}
-                    {!tr(r, section.title ?? "title", "en") && section.fields.find((f) => f.key === (section.title ?? "title"))?.i18n ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" dir="ltr">EN missing</span> : null}
+                    {!tr(r, section.title ?? "title", "en") && section.fields.find((f) => f.key === (section.title ?? "title"))?.i18n ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" dir="ltr">ترجمه انگلیسی ندارد</span> : null}
                   </div>
                   <p className="truncate text-sm text-muted-foreground">{rowMeta(section, r)}</p>
                 </div>

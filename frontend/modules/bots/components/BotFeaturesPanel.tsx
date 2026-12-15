@@ -167,7 +167,7 @@ export function BotFeaturesPanel({ provider }: { provider: LiveBotProvider }) {
         <div className="grid max-w-2xl gap-3">
           <div className="space-y-1">
             <Label>{t("engine.channelId")}</Label>
-            <Input dir="ltr" value={channelId} onChange={(e) => setChannelId(e.target.value)} placeholder="@mychannel" />
+            <Input dir="ltr" value={channelId} onChange={(e) => setChannelId(e.target.value)} placeholder={t("engine.channelIdPlaceholder")} />
           </div>
           <div className="space-y-1">
             <Label>{t("engine.channelTpl")}</Label>

@@ -277,7 +277,7 @@ export function SeoSettingsPanel() {
                     className="font-mono text-sm"
                     value={String(draft[key] ?? "")}
                     onChange={(e) => patch({ [key]: e.target.value })}
-                    placeholder="{title} {separator} {site}"
+                    placeholder={t("title_template_placeholder")}
                   />
                 </div>
               ))}

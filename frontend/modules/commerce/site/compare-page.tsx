@@ -7,8 +7,15 @@ import { useLocale, useTranslations } from "next-intl"
 import { formatNumber, normalizeUiLocale } from "@/lib/locale"
 import { StorefrontCompareTable } from "@/builder/storefront/storefront-extras"
 import { StorefrontPageShell } from "@/builder/storefront/storefront-chrome"
-import { useIsClassicSkin } from "@/builder/render/runtime"
-import { ClassicComparePage } from "@/themes/ecommerce-classic/components/ClassicPages"
+import dynamic from "next/dynamic"
+
+import { mapApiProduct } from "@/builder/catalog"
+import { useBuilderRuntime, useIsClassicSkin } from "@/builder/render/runtime"
+import { ClassicComparePage } from "@/themes/ecommerce-classic/components/classic-pages"
+
+const ShopClassicComparePage = dynamic(() => import("@/themes/shop-classic/components/cart/classic-cart").then((m) => m.ClassicComparePage))
+
+type ShopCompareEntry = import("@/themes/shop-classic/components/cart/classic-cart").CompareEntry
 
 type CompareItem = {
   id: number
@@ -76,7 +83,51 @@ function DefaultComparePage() {
   )
 }
 
+/**
+ * «کلاسیک» compare needs its own product fetch (raw API rows → ShopProduct with
+ * attribute rows); shared modules keep theme-only components dynamically imported.
+ */
+function ShopClassicCompareRoute() {
+  const [entries, setEntries] = useState<ShopCompareEntry[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const base = process.env.NEXT_PUBLIC_API_URL ?? ""
+    let cancel = false
+    fetch(`${base}/api/v1/public/compare`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancel) return
+        const items: unknown[] = Array.isArray(json?.data?.items) ? json.data.items : []
+        setEntries(
+          items
+            .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
+            .map((row, index) => {
+              const product = mapApiProduct(row, index)
+              return {
+                product,
+                attributes: (product.attributes ?? []).map((attr) => ({ label: attr.label, value: attr.value })),
+              }
+            }),
+        )
+      })
+      .finally(() => {
+        if (!cancel) setLoading(false)
+      })
+    return () => {
+      cancel = true
+    }
+  }, [])
+
+  if (loading) return <p className="sc-container sc-pdp__missing">در حال بارگذاری…</p>
+  return <ShopClassicComparePage entries={entries as never} />
+}
+
 export default function ComparePage() {
   const classic = useIsClassicSkin()
-  return classic ? <ClassicComparePage /> : <DefaultComparePage />
+  const themeSlug = useBuilderRuntime().themeSlug
+  if (classic) {
+    return themeSlug === "shop-classic" ? <ShopClassicCompareRoute /> : <ClassicComparePage />
+  }
+  return <DefaultComparePage />
 }

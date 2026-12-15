@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Kernel\ModuleRegistry;
 use App\Kernel\SiteTypeProfiles;
+use App\Kernel\ThemeCatalog;
 use App\Kernel\TenantActivationService;
 use Illuminate\Http\Request;
 
@@ -22,7 +23,7 @@ class KernelController extends Controller
             'slug' => $slug,
             'name_fa' => $profile['name_fa'],
             'name_en' => $profile['name_en'],
-            'default_theme_slug' => $profile['theme'],
+            'default_theme_slug' => ThemeCatalog::suggestedDefaultForSiteType($slug),
         ])->values();
 
         return response()->json(['data' => $types]);

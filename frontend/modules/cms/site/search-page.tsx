@@ -5,13 +5,14 @@ import { StorefrontBody, activeThemeSlug } from "@/builder/public-document"
 import { classicShopDocument, storeShopDocument } from "@/builder/templates/classic"
 import { ThemeSlot } from "@/builder/theme/ThemeSlot"
 import { getServerTranslations } from "@/lib/server-translations"
+import { isClassicStorefront } from "@/lib/storefront-theme"
 
 export const revalidate = 60
 
 /** Store sites search products: the shop catalog widgets read `?q=` (WP `?s=` is mapped onto it). */
 async function isStore(): Promise<boolean> {
   const [theme, type] = await Promise.all([activeThemeSlug().catch(() => null), getSiteTypeSlug().catch(() => null)])
-  return theme === "ecommerce-classic" || type === "ecommerce"
+  return isClassicStorefront(theme) || type === "ecommerce"
 }
 
 export default async function Page({
@@ -23,7 +24,7 @@ export default async function Page({
   const t = await getServerTranslations("theme_builder")
   const term = searchParams?.q || searchParams?.s || ""
   if (await isStore()) {
-    const built = await StorefrontBody({ slug: "shop", fallback: (await activeThemeSlug().catch(() => null)) === "ecommerce-classic" ? classicShopDocument() : storeShopDocument() })
+    const built = await StorefrontBody({ slug: "shop", fallback: isClassicStorefront(await activeThemeSlug().catch(() => null)) ? classicShopDocument() : storeShopDocument() })
     return (
       <ThemeSlot kind="search" context={{ search: true }} tokens={{ title: term || t("search_fallback_title") }}>
         {term ? (

@@ -5,6 +5,8 @@ export function storefrontShellClass(themeSlug?: string | null): string {
       return "sf-shell sf-skin-vivid"
     case "ecommerce-classic":
       return "sf-shell sf-classic sf-skin-classic"
+    case "shop-classic":
+      return "sf-shell sf-shop sf-skin-shop-classic"
     case "ecommerce-default":
       return "sf-shell sf-skin-default"
     case "ecommerce-starter":
@@ -22,6 +24,8 @@ export function storefrontThemeClass(themeSlug?: string | null): string {
       return "sf-skin-vivid"
     case "ecommerce-classic":
       return "sf-classic sf-skin-classic"
+    case "shop-classic":
+      return "sf-shop sf-skin-shop-classic"
     case "ecommerce-default":
       return "sf-skin-default"
     case "ecommerce-starter":
@@ -36,5 +40,5 @@ export function storefrontThemeClass(themeSlug?: string | null): string {
 /** Published builder chrome (store-header) is shaped for classic; other ecommerce themes use their own SiteHeader.
  * Pure helper (not a React hook) — safe to call from async Server Components. */
 export function preferPublishedStorefrontChrome(themeSlug?: string | null): boolean {
-  return themeSlug === "ecommerce-classic"
+  return themeSlug === "ecommerce-classic" || themeSlug === "shop-classic"
 }

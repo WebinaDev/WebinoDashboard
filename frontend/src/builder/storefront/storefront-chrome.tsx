@@ -1,6 +1,6 @@
 "use client"
 
-import { Menu, X } from "lucide-react"
+import { Bell, Bookmark, CirclePower, Heart, LayoutGrid, Menu, MessageSquare, Package, Star, User, Wallet, X, type LucideIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useLocale, useTranslations } from "next-intl"
@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react"
 
 import { formatDate, formatNumber, normalizeUiLocale } from "@/lib/locale"
 import { useCatalog } from "./use-catalog"
+import { useBuilderRuntime } from "../render/runtime"
 import { quietApi } from "./session"
 import { useBuilderCurrency } from "../money"
 import { currencyLabel } from "@/lib/currencies"
@@ -318,7 +319,7 @@ export function StockAlertForm({ slug }: { slug: string }) {
     >
       <label className="grid flex-1 gap-1 text-xs">
         <span>{t("stock_alert_cta")}</span>
-        <input className="sf-field h-10" dir="ltr" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="user_001@example.local" />
+        <input className="sf-field h-10" dir="ltr" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder={t("stock_alert_email_placeholder")} />
       </label>
       <button type="submit" className="rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">
         {t("stock_alert_cta")}
@@ -328,9 +329,24 @@ export function StockAlertForm({ slug }: { slug: string }) {
   )
 }
 
+/** Reference account menu; every entry resolves to a route that exists. */
+const SC_ACCOUNT_LINKS: { href: string; label: string; icon: LucideIcon; logout?: boolean }[] = [
+  { href: "/account", label: "پیشخوان", icon: LayoutGrid },
+  { href: "/account/orders", label: "سفارش‌ها", icon: Package },
+  { href: "/account/favorites", label: "علاقه‌مندی‌ها", icon: Heart },
+  { href: "/account/addresses", label: "آدرس‌ها", icon: Bookmark },
+  { href: "/account/wallet", label: "کیف پول", icon: Wallet },
+  { href: "/account/reviews", label: "دیدگاه‌های من", icon: Star },
+  { href: "/account/tickets", label: "تیکت‌های پشتیبانی", icon: MessageSquare },
+  { href: "/account/notifications", label: "اعلان‌ها", icon: Bell },
+  { href: "/account/profile", label: "جزئیات حساب و تغییر رمز", icon: User },
+  { href: "/api/v1/auth/logout", label: "خروج", icon: CirclePower, logout: true },
+]
+
 export function StorefrontAccountShell({ children }: { children: ReactNode }) {
   const t = useTranslations("storefront")
   const pathname = usePathname()
+  const runtime = useBuilderRuntime()
   const links = [
     { href: "/account", label: t("account_orders") },
     { href: "/dashboard/account/favorites", label: t("favorite") },
@@ -338,6 +354,44 @@ export function StorefrontAccountShell({ children }: { children: ReactNode }) {
     { href: "/dashboard/account/wallet", label: t("pay_title") },
     { href: "/compare", label: t("compare_title") },
   ]
+  // «کلاسیک» (shop-classic) keeps the reference panel: sidebar with the full
+  // account menu (only entries whose route exists), greeting card and content.
+  if (runtime.themeSlug === "shop-classic") {
+    return (
+      <div className="sc-account">
+        <div className="sc-container sc-account__grid">
+          <aside className="sc-account__side">
+            <Link href="/account" className="sc-account__user">
+              <span className="sc-account__avatar" aria-hidden="true">
+                <User size={18} />
+              </span>
+              <span>
+                <strong>حساب کاربری من</strong>
+                <em>مدیریت سفارش‌ها و اطلاعات</em>
+              </span>
+              <span className="sc-account__bell" aria-label="اعلان‌ها">
+                <Bell size={16} />
+              </span>
+            </Link>
+            <nav className="sc-account__nav" aria-label="account">
+              {SC_ACCOUNT_LINKS.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={pathname === item.href ? "page" : undefined}
+                  className={`sc-account__item${item.logout ? " sc-account__item--logout" : ""}`}
+                >
+                  <item.icon size={16} />
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+            </nav>
+          </aside>
+          <div className="sc-account__body">{children}</div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="sf-account-shell">
       <nav className="sf-account-nav" aria-label="account">

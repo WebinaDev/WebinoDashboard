@@ -15,3 +15,6 @@ backend/.phpunit.cache
 # Edge print agent: local config holds a token; the spool holds unsent jobs.
 edge/printer-agent/config.json
 edge/printer-agent/spool/
+
+# Real customer data imported from WordPress/WooCommerce must never be committed.
+classic-reference/import/

@@ -1,4 +1,5 @@
 import type { ResolvedSiteRoute } from "@/kernel/types"
+import { ABOUT_SLUGS, BRAND_SLUGS, CONTACT_SLUGS, FAQ_SLUGS } from "@/kernel/native-page-slugs"
 import { notFound } from "next/navigation"
 import { fetchPublicItem } from "@/kernel/public-content"
 import { getServerTranslations } from "@/lib/server-translations"
@@ -6,11 +7,24 @@ import { StorefrontDocument } from "@/builder/public-document"
 import { AbSwitch } from "@/builder/render/ab-switch"
 import { ThemeSlot } from "@/builder/theme/ThemeSlot"
 import { isDocument } from "@/builder/tree"
+import type { BuilderDocument } from "@/builder/types"
 import { SiteContentDetail } from "@/themes/shared/content/SiteContentDetail"
 import { SiteEmptyState } from "@/themes/shared/content/SiteEmptyState"
 import { activeThemeSlug } from "@/builder/public-document"
-import { ClassicContactPage, ClassicFaqPage } from "@/themes/ecommerce-classic/components/ClassicInfoPages"
+import { ClassicContactPage, ClassicFaqPage } from "@/themes/ecommerce-classic/components/classic-info-pages"
 import { extractFaq, faqJsonLd, htmlToText, isImportedBuilderHtml, parseContactText } from "@/themes/ecommerce-classic/lib/faq-extract"
+import { isClassicStorefront } from "@/lib/storefront-theme"
+import {
+  shopClassicAboutDocument,
+  shopClassicBrandIdentityDocument,
+  shopClassicContactDocument,
+  shopClassicFaqDocument,
+} from "@/builder/templates/shop-classic"
+import {
+  aboutInfoFromSettings,
+  contactInfoFromSettings,
+  loadShopClassicSettings,
+} from "@/themes/shop-classic/lib/settings"
 
 export const revalidate = 60
 
@@ -22,9 +36,6 @@ type CmsPage = {
   lang?: string | null
   ab?: { id: number; split: number; variant?: { document?: unknown } } | null
 }
-
-const FAQ_SLUGS = new Set(["faq", "faqs", "سوالات-متداول", "پرسش-های-متداول"])
-const CONTACT_SLUGS = new Set(["contact", "contact-us", "تماس-با-ما", "ارتباط-با-ما"])
 
 /** Collect raw HTML from imported (Elementor) builder documents so FAQ pairs can be parsed. */
 function documentHtml(doc: unknown): string {
@@ -85,8 +96,33 @@ export default async function Page({ route, searchParams }: { route: ResolvedSit
   }
 
   const page = await fetchPublicItem<CmsPage>(`/api/v1/public/pages/${encodeURIComponent(slug)}`)
+  // «کلاسیک» (shop-classic) ships designed FAQ/contact documents, so both pages have
+  // the reference layout even before the merchant saves them from the builder.
+  const wantedSlug = decodeURIComponent(slug).toLowerCase()
+  let shopClassicDoc: BuilderDocument | null = null
+  if (!page || !hasOwnDocument(page.builder_published)) {
+    if (FAQ_SLUGS.has(wantedSlug)) {
+      shopClassicDoc = shopClassicFaqDocument()
+    } else if (BRAND_SLUGS.has(wantedSlug)) {
+      shopClassicDoc = shopClassicBrandIdentityDocument()
+    } else if (CONTACT_SLUGS.has(wantedSlug) || ABOUT_SLUGS.has(wantedSlug)) {
+      // Bind to the tenant's own contact facts; an unfilled setting drops its
+      // block rather than showing another store's address, phone or team.
+      const settings = await loadShopClassicSettings()
+      shopClassicDoc = CONTACT_SLUGS.has(wantedSlug)
+        ? shopClassicContactDocument(contactInfoFromSettings(settings))
+        : shopClassicAboutDocument(aboutInfoFromSettings(settings))
+    }
+  }
+  if (shopClassicDoc && (await activeThemeSlug()) === "shop-classic") {
+    return (
+      <ThemeSlot kind="single_page" tokens={{ title: page?.title ?? "", body: "", excerpt: page?.title ?? "" }} runtime={{ siteName: page?.title }}>
+        <StorefrontDocument document={shopClassicDoc} runtime={{ siteName: page?.title ?? "", query: widgetQuery(searchParams) }} />
+      </ThemeSlot>
+    )
+  }
   // No contact page yet: every theme (shop, poet/magazine, blog…) gets the native contact template, never a soft 404.
-  if (!page && CONTACT_SLUGS.has(decodeURIComponent(slug).toLowerCase())) {
+  if (!page && CONTACT_SLUGS.has(wantedSlug)) {
     return <ClassicContactPage title="تماس با ما" fallback={{ phones: [], emails: [] }} />
   }
   if (!page) {
@@ -99,7 +135,7 @@ export default async function Page({ route, searchParams }: { route: ResolvedSit
   const nativeKind = FAQ_SLUGS.has(rawSlug) ? "faq" : CONTACT_SLUGS.has(rawSlug) ? "contact" : null
   if (nativeKind && !hasOwnDocument(page.builder_published)) {
     const theme = await activeThemeSlug()
-    if (theme === "ecommerce-classic" || theme === "ecommerce-default") {
+    if (isClassicStorefront(theme) || theme === "ecommerce-default") {
       const source = [page.body ?? "", documentHtml(page.builder_published)].join("\n")
       if (nativeKind === "faq") {
         const items = extractFaq(page.body).length ? extractFaq(page.body) : extractFaq(documentHtml(page.builder_published))

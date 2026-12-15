@@ -24,4 +24,22 @@ class SiteTypeProfilesBlogTest extends TestCase
         $this->assertCount(1, $themes);
         $this->assertContains('blog', $themes[0]['site_types']);
     }
+
+    /**
+     * `SiteTypeProfiles::$profile['theme']` is only a last-resort fallback, but it
+     * drifted from `ThemeCatalog` (both ecommerce and coffee still said
+     * `ecommerce-starter` while the resolver returned `shop-classic`). Pin the two
+     * sources together for every type so the fallback can never re-introduce a
+     * theme the catalog would not pick.
+     */
+    public function test_every_profile_fallback_theme_matches_the_catalog_resolver(): void
+    {
+        foreach (SiteTypeProfiles::all() as $slug => $profile) {
+            $this->assertSame(
+                ThemeCatalog::suggestedDefaultForSiteType($slug),
+                $profile['theme'],
+                "SiteTypeProfiles[$slug]['theme'] disagrees with ThemeCatalog::suggestedDefaultForSiteType()"
+            );
+        }
+    }
 }

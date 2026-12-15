@@ -1,6 +1,6 @@
 "use client"
 
-import { ClassicAccountHome } from "@/themes/ecommerce-classic/components/ClassicPages"
+import { ClassicAccountHome } from "@/themes/ecommerce-classic/components/classic-pages"
 import Link from "next/link"
 import { useLocale, useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
@@ -11,13 +11,24 @@ import { StoreProductCard, StorefrontAccount } from "../storefront/ui"
 import { addShopItem } from "../storefront/actions"
 import { CartAddedModal, type CartAddedPayload } from "../storefront/cart-added-modal"
 import { useCatalog } from "../storefront/use-catalog"
+import { addPublicPackageToCart, usePublicPackages, type PublicPackage } from "../storefront/use-packages"
 import { BuilderPrice } from "../money"
 import { linkAttrs, propBool, propNum, propStr } from "../props"
 import type { WidgetNode } from "../types"
 import { useBuilderRuntime, useIsClassicSkin } from "./runtime"
-import { ClassicBreadcrumbBar } from "@/themes/ecommerce-classic/components/ClassicArchive"
-import { ClassicAmazingBand, ClassicBlogBlock, ClassicProductRow } from "@/themes/ecommerce-classic/components/ClassicHome"
+import { ClassicBreadcrumbBar } from "@/themes/ecommerce-classic/components/classic-archive"
+import { ClassicAmazingBand, ClassicBlogBlock, ClassicProductRow } from "@/themes/ecommerce-classic/components/classic-home"
 import { Img } from "./img"
+
+function packageCountdownLabel(seconds: number): string {
+  const digits = (value: number) => String(value).replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)])
+  if (seconds <= 0) return "مهلت این پکیج به پایان رسیده"
+  const days = Math.floor(seconds / 86_400)
+  const hours = Math.floor((seconds % 86_400) / 3_600)
+  const minutes = Math.floor((seconds % 3_600) / 60)
+  const rest = seconds % 60
+  return `زمان باقی‌مانده: ${days ? `${digits(days)} روز ` : ""}${digits(hours)}:${digits(minutes).padStart(2, "۰")}:${digits(rest).padStart(2, "۰")}`
+}
 
 export function MegaMenuWidget({ widget }: { widget: WidgetNode }) {
   const columns = propStr(widget.props, "columns", "")
@@ -56,30 +67,93 @@ export function TasteBoxWidget({ widget }: { widget: WidgetNode }) {
 
 export function PackageBlockWidget({ widget }: { widget: WidgetNode }) {
   const title = propStr(widget.props, "title", "پکیج ویژه")
-  const text = propStr(widget.props, "text", "چند محصول مکمل با قیمت به‌صرفه")
+  // Package prices and discounts are resolved by the public API; merchants can add their own description.
+  const text = propStr(widget.props, "text", "")
   const href = propStr(widget.props, "href", "/shop")
-  const catalog = useCatalog(4)
-  const pack = catalog.products.slice(0, 4)
+  const limit = Math.max(1, Math.min(12, propNum(widget.props, "limit", 3)))
+  const { packages } = usePublicPackages()
+  const [busyId, setBusyId] = useState<number | null>(null)
+  const [doneId, setDoneId] = useState<number | null>(null)
+  const [failedId, setFailedId] = useState<number | null>(null)
+  const visible = packages.slice(0, limit)
+  const timerKey = visible.map((bundle) => bundle.timer_ends_at ?? "").filter(Boolean).join("|")
+  const [timerNow, setTimerNow] = useState<number | null>(null)
+  useEffect(() => {
+    if (!timerKey) return
+    const tick = () => setTimerNow(Date.now())
+    const initial = window.setTimeout(tick, 0)
+    const timer = window.setInterval(tick, 1000)
+    return () => {
+      window.clearTimeout(initial)
+      window.clearInterval(timer)
+    }
+  }, [timerKey])
+
+  async function addPackage(bundle: PublicPackage) {
+    if (busyId !== null) return
+    setBusyId(bundle.id)
+    setDoneId(null)
+    setFailedId(null)
+    try {
+      const ok = await addPublicPackageToCart(bundle)
+      if (ok) setDoneId(bundle.id)
+      else setFailedId(bundle.id)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  if (visible.length === 0) return null
   return (
     <section className="mx-auto max-w-6xl px-4 py-6">
-      <div className="sf-package">
-        <div>
-          <h2 className="text-xl font-bold">{title}</h2>
-          <p className="mt-2 text-sm leading-7 text-muted-foreground">{text}</p>
-          <Link href={href} {...linkAttrs(widget.props, "href")} className="mt-4 inline-flex rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground">
-            مشاهده پکیج
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {pack.map((product) => (
-            <Link key={product.slug} href={`/product/${product.slug}`} className="rounded-2xl bg-card p-3 text-center">
-              <div className="mx-auto mb-2 size-14 overflow-hidden rounded-xl bg-muted">
-                {product.image ? <Img src={product.image} alt="" className="h-full w-full object-cover" loading="lazy" /> : null}
+      <div className="sf-section-head"><h2>{title}</h2></div>
+      {text ? <p className="mb-4 text-sm leading-7 text-muted-foreground">{text}</p> : null}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {visible.map((bundle) => {
+          const expiry = bundle.timer_ends_at ? new Date(bundle.timer_ends_at).getTime() : Number.NaN
+          const remaining = Number.isFinite(expiry) && timerNow !== null
+            ? Math.max(0, Math.ceil((expiry - timerNow) / 1000))
+            : null
+          const expired = remaining !== null && remaining <= 0
+          return (
+          <article key={bundle.id} className="sf-package grid gap-4 rounded-2xl border bg-card p-4">
+            <div className="flex items-start gap-3">
+              {(bundle.desktop_image || bundle.header_image || bundle.mobile_image) ? (
+                <picture className="size-16 shrink-0 overflow-hidden rounded-xl bg-muted">
+                  {bundle.mobile_image ? <source media="(max-width: 767px)" srcSet={bundle.mobile_image} /> : null}
+                  <Img src={bundle.desktop_image || bundle.header_image || bundle.mobile_image || ""} alt={bundle.title} className="h-full w-full object-cover" loading="lazy" />
+                </picture>
+              ) : null}
+              <div className="min-w-0">
+                <h3 className="font-bold">{bundle.title}</h3>
+                {remaining !== null ? <p className="mt-1 text-xs text-muted-foreground">{packageCountdownLabel(remaining)}</p> : null}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <BuilderPrice amount={bundle.final_total_minor} original={bundle.regular_total_minor > bundle.final_total_minor ? bundle.regular_total_minor : undefined} />
+                  {bundle.discount_minor > 0 ? <span className="text-xs text-primary">تخفیف پکیج <BuilderPrice amount={bundle.discount_minor} /></span> : null}
+                </div>
               </div>
-              <span className="line-clamp-2 text-xs font-bold">{product.name}</span>
-            </Link>
-          ))}
-        </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {bundle.items.map((item, index) => (
+                <Link key={`${item.product_id}-${item.product_variant_id ?? "any"}-${index}`} href={item.slug ? `/product/${encodeURIComponent(item.slug)}` : "/shop"} className="rounded-xl bg-background p-3 text-center">
+                  <div className="mx-auto mb-2 size-14 overflow-hidden rounded-lg bg-muted">
+                    {item.image_url ? <Img src={item.image_url} alt="" className="h-full w-full object-cover" loading="lazy" /> : null}
+                  </div>
+                  <span className="line-clamp-2 text-xs font-bold">{item.name}</span>
+                  {item.qty > 1 ? <span className="mt-1 block text-xs text-muted-foreground">× {item.qty}</span> : null}
+                </Link>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link href={href} {...linkAttrs(widget.props, "href")} className="text-sm font-semibold text-primary">مشاهده پکیج</Link>
+              <button type="button" disabled={busyId !== null || !bundle.is_available || expired} onClick={() => void addPackage(bundle)} className="rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-60">
+                {expired ? "پایان مهلت" : !bundle.is_available ? "در حال حاضر ناموجود" : doneId === bundle.id ? "افزوده شد" : busyId === bundle.id ? "در حال افزودن…" : bundle.cta_label || "افزودن به سبد"}
+              </button>
+            </div>
+            {failedId === bundle.id ? <p role="alert" className="text-xs text-destructive">افزودن همه اقلام انجام نشد؛ سبد را بررسی کنید.</p> : null}
+          </article>
+          )
+        })}
       </div>
     </section>
   )

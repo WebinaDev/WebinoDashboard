@@ -7091,12 +7091,19 @@ html:has(.sf-shell.sf-skin-classic[data-sf-scheme="dark"]) body {
 .sfc-package__head strong{font-size:16px}
 .sfc-package__badge{font-size:11px;background:#fef2f2;color:#b91c1c;border-radius:999px;padding:2px 8px}
 .sfc-package__list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.sfc-package__list label{display:grid;grid-template-columns:auto 56px 1fr auto;gap:8px;align-items:center;cursor:pointer}
-.sfc-package__list li.is-off{opacity:.5}
+.sfc-package__list li{display:grid;grid-template-columns:18px 56px minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0}
+.sfc-package__check{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:#ecfdf5;color:#15803d;font-size:11px;font-weight:800}
 .sfc-package__img{width:56px;height:56px;border-radius:8px;overflow:hidden;background:#f3f4f6}
 .sfc-package__img img{width:100%;height:100%;object-fit:cover}
-.sfc-package__name{font-size:12px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sfc-package__name{min-width:0;font-size:12px;line-height:1.7;display:flex;flex-direction:column;overflow:hidden}
+.sfc-package__name small{font-size:10px;color:#6b7280}
 .sfc-package__price{font-size:12px;white-space:nowrap}
+.sfc-package__title,.sfc-package__timer{font-size:11px;color:#6b7280;margin:0 0 8px}
+.sfc-package__timer{font-variant-numeric:tabular-nums}
+.sfc-package__total small{font-size:10px;color:#b91c1c;font-weight:500}
+.sfc-package__nav{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;font-size:11px;color:#6b7280}
+.sfc-package__nav button{width:28px;height:28px;border:1px solid #e5e7eb;border-radius:50%;background:#fff;display:grid;place-items:center;cursor:pointer}
+@media(max-width:420px){.sfc-package__list li{grid-template-columns:18px 44px minmax(0,1fr)}.sfc-package__img{width:44px;height:44px}.sfc-package__price{grid-column:3;justify-self:end}}
 .sfc-package__footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:12px;border-top:1px dashed #e5e7eb}
 .sfc-package__action{display:flex;align-items:center;gap:8px}
 .sfc-package__count{font-size:12px;color:#6b7280}

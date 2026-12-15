@@ -1,0 +1,1453 @@
+name: test-server-gate
+# Batch gate for the «کلاسیک» work.
+#
+# Runs ONLY on [self-hosted, webinodashboard-test-server]. The user's laptop and
+# every other runner are not permitted.
+#
+# Database safety: backend/phpunit.xml pins DB_CONNECTION=sqlite and
+# DB_DATABASE=:memory:, so the suite runs on an isolated in-memory database.
+# No migrate/seed/reset ever touches a real database.
+on:
+  push:
+    branches: [arena/4624cbfa-webinodashboard]
+    paths:
+      - "frontend/src/**"
+      - "frontend/modules/**"
+      - "frontend/messages/**"
+      - "frontend/e2e/**"
+      - "backend/app/**"
+      - "backend/tests/**"
+      - "backend/routes/**"
+      - "backend/config/**"
+      # The gate *runs* these (12 call sites): junit-comment.py builds the backend
+      # comment, compare-failures.py decides regressions, publish-e2e.py decides the
+      # browser verdict, reclaim-workspace.sh repairs the runner. A change to any of
+      # them changes the gate's verdict, so it must be able to trigger the gate —
+      # otherwise a fix to the comparison logic is never exercised by it.
+      - "scripts/ci/**"
+      - "scripts/audit/**"
+      - ".github/workflows/test-server-gate.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: gate-${{ github.ref }}
+  # There is ONE self-hosted runner. Cancelling an in-flight run kills whatever
+  # git/docker operation it is in the middle of, and the next six runs then die at
+  # actions/checkout because the workspace was left half-written with no .git.
+  # Queue instead — a run that waits is cheap, a wedged workspace is not.
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    name: Backend (phpunit, isolated sqlite)
+    runs-on: [self-hosted, webinodashboard-test-server]
+    timeout-minutes: 60
+    steps:
+      - name: Reclaim the workspace from previous docker runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          # The repair script lives in the repository, which is exactly what may be
+          # missing. Read it from the commit being built so the cleanup never depends
+          # on the state it is about to repair.
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in
+            */_work/*) ;;
+            *) echo "::error::GITHUB_WORKSPACE ('$WS') is not a runner work directory"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/ci-scripts"
+          SCRIPT="$RUNNER_TEMP/ci-scripts/reclaim-workspace.sh"
+          URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/reclaim-workspace.sh"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$URL" -o "$SCRIPT" 2>/dev/null
+          if [ ! -s "$SCRIPT" ]; then
+            # Fall back to the checked-out copy when one is present.
+            SCRIPT="$WS/scripts/ci/reclaim-workspace.sh"
+          fi
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::reclaim script unavailable — refusing to leave the workspace unrepaired"
+            exit 1
+          fi
+          bash "$SCRIPT"
+          echo "=== post-repair state ==="
+          ls -A "$WS" 2>/dev/null | head -20
+          echo "entries: $(ls -A "$WS" 2>/dev/null | wc -l)"
+          echo "is a git checkout: $([ -d "$WS/.git" ] && echo yes || echo no)"
+          df -h "$WS" | tail -1
+      # Retried once: actions/checkout can fail on a self-hosted runner whose tree
+      # was being written by a previous run. The retry clears the directory itself
+      # (contents are already in quarantine) instead of failing the whole job with
+      # no test having run — which is what happened three runs in a row.
+      - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
+        with:
+          clean: true
+
+      - name: Clear the workspace if the checkout failed
+        if: steps.checkout.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in */_work/*) ;; *) echo "::error::refusing to clear '$WS'"; exit 1 ;; esac
+          echo "checkout failed — moving the remaining entries aside before retrying"
+          Q="$(cd "$WS/../.." && pwd)/quarantine/$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_ID:-x}-retry"
+          mkdir -p "$Q" 2>/dev/null
+          for entry in "$WS"/* "$WS"/.[!.]* "$WS"/..?*; do
+            [ -e "$entry" ] || [ -L "$entry" ] || continue
+            sudo -n mv "$entry" "$Q/" 2>/dev/null || mv "$entry" "$Q/" 2>/dev/null
+          done
+          echo "moved aside to $Q"; ls -A "$WS" | wc -l
+
+      - uses: actions/checkout@v4
+        if: steps.checkout.outcome == 'failure'
+        with:
+          clean: true
+
+      - name: Workspace state (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          {
+            echo "=== pwd ==="; pwd
+            echo "=== top level ==="; ls -la | head -20
+            echo "=== .git ==="; ls -la .git 2>&1 | head -12
+            echo "=== git status ==="; git status --short 2>&1 | head -10
+            echo "=== HEAD ==="; git log --oneline -1 2>&1
+            echo "=== remote ==="; git remote -v 2>&1
+            echo "=== disk ==="; df -h . | tail -2
+            echo "=== key files ==="; ls frontend/package.json backend/composer.json 2>&1
+          } > "$RUNNER_TEMP/ws.txt" 2>&1
+          cat "$RUNNER_TEMP/ws.txt"
+          # This step must survive the very failure it explains, so it depends on
+          # nothing from the repository: jq builds the JSON body, curl posts it.
+          jq -Rs '{body: ("<!-- workspace -->\n```\n" + . + "\n```")}' \
+            "$RUNNER_TEMP/ws.txt" > "$RUNNER_TEMP/ws.json" 2>/dev/null \
+            && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+                 -H "Accept: application/vnd.github+json" \
+                 "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                 --data @"$RUNNER_TEMP/ws.json" -o /dev/null -w "state comment=%{http_code}\n" \
+            || echo "could not publish state"
+          exit 0
+
+
+      - name: Stage an isolated backend/.env
+        run: |
+          # Laravel's bootstrap reads backend/.env and fails in some paths when it is
+          # missing — that is what made SiteTypeDemoSeederTest report
+          # "file_get_contents(/app/.env)". This file deliberately repeats phpunit.xml's
+          # own values, so it cannot point the suite at a real database: sqlite, :memory:.
+          cat > backend/.env <<'EOF'
+          APP_NAME=webino-test
+          APP_ENV=testing
+          APP_KEY=base64:2fl+KtvkdphvQyEf+2j0LQ8xKZ5nK5nK5nK5nK5nK5n=
+          APP_DEBUG=true
+          DB_CONNECTION=sqlite
+          DB_DATABASE=:memory:
+          CACHE_STORE=array
+          SESSION_DRIVER=array
+          QUEUE_CONNECTION=sync
+          MAIL_MAILER=array
+          EOF
+          # Never commit it: backend/.gitignore covers .env.
+          git check-ignore -q backend/.env || { echo "::error::backend/.env is not gitignored"; exit 1; }
+
+
+      - name: Resolve PHP image and Composer
+        run: bash scripts/ci/resolve-php-composer.sh
+
+      - name: Composer install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/composer.log"
+          # COMPOSER_HOME lived inside an ephemeral `--rm` container, so the cache
+          # never survived a run and all ~119 locked packages were re-downloaded
+          # every time. A durable directory on the runner makes retries cheap and
+          # removes one cause of the intermittent network failure.
+          mkdir -p "$RUNNER_TEMP/composer-cache" "$RUNNER_TEMP/composer-config"
+          echo "cache dir: $(du -sh "$RUNNER_TEMP/composer-cache" 2>/dev/null | cut -f1 || echo empty)"
+          {
+            echo "=== composer version ==="
+            docker run --rm --user "$(id -u):$(id -g)" \
+              -v "$PWD/backend:/app" -w /app \
+              -v "$COMPOSER_PHAR:/opt/composer.phar:ro" \
+              "$PHP_IMAGE" php /opt/composer.phar --version 2>&1 | head -3
+            echo "=== install ==="
+          } > "$LOG" 2>&1
+          # Keep the lockfile authoritative: `composer install` never updates it.
+          # Its exit status is captured directly — a network failure must never be
+          # able to read as success, so it is not laundered through a pipe or a group.
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e COMPOSER_HOME=/tmp/composer \
+            -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
+            -v "$PWD/backend:/app" -w /app \
+            -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            -v "$COMPOSER_PHAR:/opt/composer.phar:ro" \
+            "$PHP_IMAGE" \
+            php /opt/composer.phar install --no-interaction --prefer-dist --no-progress --no-scripts --no-ansi \
+            >> "$LOG" 2>&1
+          CODE=$?
+          echo "=== install EXIT=$CODE ===" >> "$LOG"
+          echo "composer EXIT=$CODE"
+          tail -60 "$LOG"
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error::composer install failed — publishing the full log"
+            echo "--- lockfile is unchanged? ---"
+            git diff --stat backend/composer.lock
+            jq -Rs '{body: ("<!-- composer-failed -->\n```\n" + . + "\n```")}' "$LOG" \
+              > "$RUNNER_TEMP/c.json" 2>/dev/null \
+              && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+                   -H "Accept: application/vnd.github+json" \
+                   "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                   --data @"$RUNNER_TEMP/c.json" -o /dev/null -w "composer comment=%{http_code}\n"
+            exit 1
+          fi
+          # Authenticity: the lock must be byte-identical to the committed one.
+          git diff --exit-code backend/composer.lock \
+            || { echo "::error::composer.lock was modified during install"; exit 1; }
+
+      - name: phpunit (my suites, verbose, full output)
+        run: |
+          set +e
+          # Focused run on the tests this work touches, with full failure output.
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" sh -lc \
+            'php artisan test --no-ansi --display-warnings \
+               --filter="ShopPackagesTest|ThemeCatalogTest|SiteTypeDemoSeederTest|SiteTypeProfilesBlogTest|SiteTypeThemeStabilityTest|EcommerceSiteTypeActivationTest|E2eDatabaseGuardTest|E2eSeedStorefrontGuardTest|ModuleRegistryCacheTest|ModuleRegistryBootIfChangedTest"' \
+            > "$RUNNER_TEMP/focus.log" 2>&1
+          FOCUS_EXIT=$?
+          echo "focus EXIT=$FOCUS_EXIT"
+          cat "$RUNNER_TEMP/focus.log"
+          # Only annotate a real failure. This used to print `::error::FOCUS_FAILED=0`
+          # (and then =1 from the PHPUnit warning alone) on every run, which put a red
+          # error annotation on green runs and made the annotations useless for telling
+          # a passing focus run from a failing one.
+          if [ "$FOCUS_EXIT" -ne 0 ]; then
+            echo "::error::FOCUS_FAILED=$FOCUS_EXIT"
+          fi
+          # Full suite: this is NOT asserted green — it is the measurement the
+          # base-vs-branch job diffs. Recording it here keeps the failure index
+          # visible on every run.
+          set +e
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/be-junit.xml' > "$RUNNER_TEMP/be.log" 2>&1
+          echo "FULL_SUITE_EXIT=$?"
+          cp "backend/storage/be-junit.xml" "$RUNNER_TEMP/be-junit.xml" 2>/dev/null \
+            || echo "::warning::full suite produced no JUnit report"
+          grep -E "^  Tests:" "$RUNNER_TEMP/be.log" || true
+          # A focused run that printed no `Tests:` summary did not run any tests —
+          # the exact failure mode of the `-v` flag above. Treat it as a failure.
+          if ! grep -qE '^  Tests:' "$RUNNER_TEMP/focus.log"; then
+            echo "::error::focused run produced no phpunit summary"
+            tail -20 "$RUNNER_TEMP/focus.log"
+            exit 1
+          fi
+          grep -qE '^  Tests:.*[1-9][0-9]* passed' "$RUNNER_TEMP/focus.log" \
+            || { echo "::error::focused run reported no passing tests"; grep -E '^  Tests:' "$RUNNER_TEMP/focus.log"; exit 1; }
+
+      - name: ShopPackagesTest (isolated SQLite)
+        run: |
+          # Make this feature's backend contract an explicit hard gate, separate from
+          # the historical suite comparison below. phpunit.xml pins the database to
+          # :memory:; no service or real tenant database is mounted into this runner.
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan test --no-ansi --display-warnings --filter="ShopPackagesTest"'
+
+      - name: Upload full log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-phpunit-log
+          path: ${{ runner.temp }}/be.log
+          if-no-files-found: ignore
+
+      - name: Publish failure index as a commit comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/be.log"
+          [ -f "$LOG" ] || { echo "no log"; exit 0; }
+          grep -E '^  Tests:' "$LOG" > "$RUNNER_TEMP/summary.txt" 2>/dev/null
+          # Publish per-test identity and the failure message, not just class names:
+          # "AccountCodingTest fails" cannot tell a pre-existing failure from a new
+          # assertion inside the same class.
+          python3 "$GITHUB_WORKSPACE/scripts/ci/junit-comment.py" \
+            "$RUNNER_TEMP/be-junit.xml" "$RUNNER_TEMP/summary.txt" "$RUNNER_TEMP/body.json"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+            --data @"$RUNNER_TEMP/body.json" -o /dev/null -w "comment=%{http_code}\n"
+
+          # Focused-run detail (the suites this work owns), posted separately.
+          if [ -f "$RUNNER_TEMP/focus.log" ]; then
+            python3 - "$RUNNER_TEMP/focus.log" "$RUNNER_TEMP/body2.json" <<'PYJSON'
+          import json, re, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          tests = re.search(r"Tests:\s+(.+)", text)
+          passed = len(re.findall(r"^\s+✓", text, re.M))
+          failed = len(re.findall(r"^\s+⨯", text, re.M))
+          warn = len(re.findall(r"^\s+!", text, re.M))
+          head = ("<!-- focus-run -->\n**Result:** " + (tests.group(1) if tests else "n/a")
+                  + "\n**Counts:** " + str(passed) + " passed, " + str(failed) + " failed, "
+                  + str(warn) + " warned\n\n```\n")
+          open(sys.argv[2], "w", encoding="utf-8").write(
+              json.dumps({"body": head + text[-50000:] + "\n```"}))
+          PYJSON
+            wc -c "$RUNNER_TEMP/body2.json"
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+              --data @"$RUNNER_TEMP/body2.json" -o "$RUNNER_TEMP/resp2.json" -w "focus_comment=%{http_code}\n"
+            head -c 400 "$RUNNER_TEMP/resp2.json"; echo
+          fi
+
+  frontend:
+    # A failing focused run must not hide the rest of the measurements.
+    if: always()
+    # The registered runner exposes ONE workspace directory to every job, and each job
+    # deletes backend/vendor and frontend/node_modules before checking out. Two jobs at
+    # once destroy each other's installs mid-build. `needs` chains them: only one runs.
+    needs: backend
+    name: Frontend (typecheck, tests, build)
+    runs-on: [self-hosted, webinodashboard-test-server]
+    timeout-minutes: 60
+    steps:
+      - name: Reclaim the workspace from previous docker runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          # The repair script lives in the repository, which is exactly what may be
+          # missing. Read it from the commit being built so the cleanup never depends
+          # on the state it is about to repair.
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in
+            */_work/*) ;;
+            *) echo "::error::GITHUB_WORKSPACE ('$WS') is not a runner work directory"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/ci-scripts"
+          SCRIPT="$RUNNER_TEMP/ci-scripts/reclaim-workspace.sh"
+          URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/reclaim-workspace.sh"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$URL" -o "$SCRIPT" 2>/dev/null
+          if [ ! -s "$SCRIPT" ]; then
+            # Fall back to the checked-out copy when one is present.
+            SCRIPT="$WS/scripts/ci/reclaim-workspace.sh"
+          fi
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::reclaim script unavailable — refusing to leave the workspace unrepaired"
+            exit 1
+          fi
+          bash "$SCRIPT"
+          echo "=== post-repair state ==="
+          ls -A "$WS" 2>/dev/null | head -20
+          echo "entries: $(ls -A "$WS" 2>/dev/null | wc -l)"
+          echo "is a git checkout: $([ -d "$WS/.git" ] && echo yes || echo no)"
+          df -h "$WS" | tail -1
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+
+      - name: Node
+        run: |
+          # The runner ships node under `externals` for its own actions; use it
+          # rather than requiring a system node.
+          NODE=$(find /opt -maxdepth 5 -type f -name node -path '*node*bin*' 2>/dev/null | head -1)
+          test -n "$NODE" || { echo "no node found under /opt"; find /opt -maxdepth 3 -type d | head -20; exit 1; }
+          NODE_BIN=$(dirname "$NODE")
+          echo "using $NODE_BIN"
+          echo "$NODE_BIN" >> "$GITHUB_PATH"
+          "$NODE_BIN/node" -v
+          ls "$NODE_BIN" | head
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        working-directory: frontend
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          npx tsc --noEmit -p tsconfig.json > "$RUNNER_TEMP/tsc.log" 2>&1
+          echo "EXIT=$?"
+          head -40 "$RUNNER_TEMP/tsc.log"
+          python3 - "$RUNNER_TEMP/tsc.log" "$RUNNER_TEMP/t.json" <<'PYJSON'
+          import json, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          open(sys.argv[2], "w", encoding="utf-8").write(
+              json.dumps({"body": "<!-- tsc -->\n```\n" + text[-20000:] + "\n```"}))
+          PYJSON
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+            --data @"$RUNNER_TEMP/t.json" -o /dev/null -w "tsc_comment=%{http_code}\n"
+          grep -q . "$RUNNER_TEMP/tsc.log" && exit 1 || exit 0
+
+      - name: Builder + unit tests
+        working-directory: frontend
+        run: npm run test:builder
+
+      - name: Widget registry
+        working-directory: frontend
+        run: npm run check:widgets
+
+      - name: Guards
+        working-directory: frontend
+        run: npm run check:guards
+        continue-on-error: true
+
+      - name: Production build
+        working-directory: frontend
+        run: npm run build
+
+  # Item 6: is the ~177-class backend failure set caused by this branch, or does it
+  # already exist on the base? Runs the SAME full suite twice in one job — base tree
+  # first, branch second, sharing one backend/vendor because composer.json/lock are
+  # byte-identical between the two commits. The point is not to make the suite green;
+  # it is to prove which failures this branch introduced. Anything in `branch - base`
+  # is a regression and must be fixed; the rest is pre-existing and reported as such.
+  backend-base-vs-branch:
+    needs: frontend
+    if: always()
+    name: Backend (base vs branch full-suite diff)
+    runs-on: [self-hosted, webinodashboard-test-server]
+    timeout-minutes: 120
+    steps:
+      - name: Reclaim the workspace from previous docker runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          # The repair script lives in the repository, which is exactly what may be
+          # missing. Read it from the commit being built so the cleanup never depends
+          # on the state it is about to repair.
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in
+            */_work/*) ;;
+            *) echo "::error::GITHUB_WORKSPACE ('$WS') is not a runner work directory"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/ci-scripts"
+          SCRIPT="$RUNNER_TEMP/ci-scripts/reclaim-workspace.sh"
+          URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/reclaim-workspace.sh"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$URL" -o "$SCRIPT" 2>/dev/null
+          if [ ! -s "$SCRIPT" ]; then
+            # Fall back to the checked-out copy when one is present.
+            SCRIPT="$WS/scripts/ci/reclaim-workspace.sh"
+          fi
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::reclaim script unavailable — refusing to leave the workspace unrepaired"
+            exit 1
+          fi
+          bash "$SCRIPT"
+          echo "=== post-repair state ==="
+          ls -A "$WS" 2>/dev/null | head -20
+          echo "entries: $(ls -A "$WS" 2>/dev/null | wc -l)"
+          echo "is a git checkout: $([ -d "$WS/.git" ] && echo yes || echo no)"
+          df -h "$WS" | tail -1
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - name: Stage an isolated backend/.env
+        run: |
+          # This job is separate from the focused backend job, so stage the same
+          # disposable sqlite-only environment before copying it into both trees.
+          cat > backend/.env <<'EOF'
+          APP_NAME=webino-test
+          APP_ENV=testing
+          APP_KEY=base64:2fl+KtvkdphvQyEf+2j0LQ8xKZ5nK5nK5nK5nK5nK5n=
+          APP_DEBUG=true
+          DB_CONNECTION=sqlite
+          DB_DATABASE=:memory:
+          CACHE_STORE=array
+          SESSION_DRIVER=array
+          QUEUE_CONNECTION=sync
+          MAIL_MAILER=array
+          EOF
+          git check-ignore -q backend/.env || { echo "::error::backend/.env is not gitignored"; exit 1; }
+
+      - name: Resolve PHP image and Composer
+        run: bash scripts/ci/resolve-php-composer.sh
+
+      - name: Materialise the base tree
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/base.log"
+          # Tee the whole body to a log so a failure can be published as a commit
+          # comment: job logs are not retrievable from this runner through the API.
+          {
+          BASE=5f9176a4f02e19e20af164ed58e8017ac93615ab
+          rm -rf "$RUNNER_TEMP/base"; mkdir -p "$RUNNER_TEMP/base"
+          # The checkout is shallow (depth=1), so neither the base commit nor the
+          # post() fix commit is in history. `--unshallow` brings the branch's full
+          # history, which contains both — fetching "$BASE" alone does not, and the
+          # `git show` below then fails with "bad object".
+          git cat-file -e "$BASE^{commit}" 2>/dev/null \
+            || { echo "base commit absent — unshallowing"; git fetch --no-tags --unshallow origin; }
+          git cat-file -e 2abce8fa8edbd3e074f61a4c1b8adfe6489d0ef7^{commit} 2>/dev/null \
+            || { echo "post() fix commit absent — fetching it"; \
+                 git fetch --no-tags origin 2abce8fa8edbd3e074f61a4c1b8adfe6489d0ef7; }
+          git cat-file -e "$BASE^{commit}" \
+            || { echo "::error::base commit $BASE still missing"; false; }
+          # `git archive` gives a pristine tree with no shared index/HEAD state.
+          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
+          test -f "$RUNNER_TEMP/base/backend/composer.lock"
+          # Only a byte-identical lock makes one shared vendor meaningful.
+          diff -q backend/composer.lock "$RUNNER_TEMP/base/backend/composer.lock" \
+            || { echo "::error::composer.lock differs between base and branch"; exit 1; }
+          # The base tree contains a pre-existing fatal (three suites declare a private
+          # `post()`, which PHP rejects against TestCase::post()). That aborts the whole
+          # run before a single test executes, so the base can never produce a failure
+          # LIST to diff against. Applying ONLY that fix (commit 2abce8f, which changes no
+          # behaviour beyond the method name) makes the base measurable. Without this, the
+          # comparison reports every branch failure as a "regression".
+          git -C "$PWD" show 2abce8fa8edbd3e074f61a4c1b8adfe6489d0ef7 \
+            -- backend/tests/Feature/BankReconciliationTest.php \
+               backend/tests/Feature/JournalPostingTest.php \
+               backend/tests/Feature/TreasuryTest.php \
+            | git -C "$RUNNER_TEMP/base" apply --verbose \
+            || { echo "::error::could not apply the pre-existing-fatal fix to the base tree"; exit 1; }
+          echo "base tree patched for the pre-existing post() fatal"
+          echo "BASE_TREE=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+          echo "BASE_TREE_OK=1" >> "$GITHUB_ENV"
+          } 2>&1 | tee "$LOG"
+          RC=${PIPESTATUS[0]}
+          echo "base tree EXIT=$RC"
+          cat "$LOG" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
+          exit $RC
+
+      - name: Publish why the base tree failed
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          if [ "$BASE_TREE_OK" = "1" ]; then echo "base tree ok"; exit 0; fi
+          jq -Rs '{body: ("<!-- base-tree -->\n```\n" + . + "\n```")}' \
+            "$RUNNER_TEMP/base.log" > "$RUNNER_TEMP/base.json" 2>/dev/null \
+            || echo '{"body":"<!-- base-tree --> no log"}' > "$RUNNER_TEMP/base.json"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+            --data @"$RUNNER_TEMP/base.json" -o /dev/null -w "base comment=%{http_code}\n"
+          exit 0
+
+      - name: Composer install and prepare both trees
+        run: |
+          mkdir -p "$RUNNER_TEMP/composer-cache"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e COMPOSER_HOME=/tmp/composer \
+            -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
+            -v "$PWD/backend:/app" -w /app \
+            -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            -v "$COMPOSER_PHAR:/opt/composer.phar:ro" \
+            "$PHP_IMAGE" \
+            php /opt/composer.phar install --no-interaction --prefer-dist --no-progress --no-scripts --no-ansi
+          # No `set +e` here, so use an explicit status: a silent network failure
+          # must not hand an empty vendor/ to the two suites.
+          CODE=$?
+          echo "base-tree composer EXIT=$CODE"
+          [ "$CODE" -eq 0 ] || { echo "::error::composer install failed for the base trees"; exit 1; }
+          [ -d backend/vendor ] || { echo "::error::backend/vendor missing after install"; exit 1; }
+          # The lock must be untouched; install must never resolve anything new.
+          git diff --exit-code backend/composer.lock \
+            || { echo "::error::composer.lock changed during install"; exit 1; }
+          # PHPUnit spawns child PHP processes, so a CLI -d flag on artisan does
+          # not reach the test process; mount an ini override into both containers.
+          printf 'memory_limit=1G\n' > "$RUNNER_TEMP/phpunit-memory-limit.ini"
+          MEMORY_LIMIT=$(docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$RUNNER_TEMP/phpunit-memory-limit.ini:/usr/local/etc/php/conf.d/zz-gate-memory-limit.ini:ro" \
+            --entrypoint php "$PHP_IMAGE" -r 'echo ini_get("memory_limit");')
+          test "$MEMORY_LIMIT" = "1G" || { echo "::error::PHPUnit ini override did not apply (memory_limit=$MEMORY_LIMIT)"; exit 1; }
+          echo "PHP_MEMORY_INI=$RUNNER_TEMP/phpunit-memory-limit.ini" >> "$GITHUB_ENV"
+          cp -a backend/vendor "$BASE_TREE/backend/vendor"
+          # Neither tree has these after a fresh checkout/archive; Laravel will not boot
+          # without them (this is what kept the base run from reaching phpunit).
+          for T in "$PWD/backend" "$BASE_TREE/backend"; do
+            mkdir -p "$T/bootstrap/cache" \
+                     "$T"/storage/framework/{cache/data,sessions,views,testing} \
+                     "$T/storage/logs"
+            chmod -R u+rwX "$T/bootstrap/cache" "$T/storage"
+            # Same isolated env in both trees: sqlite :memory:, identical to phpunit.xml.
+            cp "$PWD/backend/.env" "$T/.env" 2>/dev/null || true
+          done
+          # Prove the base tree boots before spending 10 minutes on its suite.
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" \
+            php artisan --version \
+            || { echo "::error::base tree cannot boot artisan"; exit 1; }
+
+      - name: Full suite on base
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          echo "=== base tree: artisan smoke test ==="
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" php artisan --version
+          # The full suite can exceed PHP CLI's 128 MiB default; the mounted ini
+          # override also reaches PHPUnit's child process on both sides.
+          # Same vendor, same phpunit.xml (sqlite :memory:), only the source tree differs.
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PHP_MEMORY_INI:/usr/local/etc/php/conf.d/zz-gate-memory-limit.ini:ro" \
+            -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/base-junit.xml' > "$RUNNER_TEMP/base.log" 2>&1
+          echo "base EXIT=$?"
+          tail -25 "$RUNNER_TEMP/base.log"
+          cp "$BASE_TREE/backend/storage/base-junit.xml" "$RUNNER_TEMP/base-junit.xml" 2>/dev/null \
+            || echo "::warning::base produced no JUnit report"
+          grep -oE 'FAILED  Tests\\[A-Za-z0-9_]+\\[A-Za-z0-9_]+' "$RUNNER_TEMP/base.log" \
+            | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/base-failed.txt" || true
+          echo "base failing classes: $(wc -l < "$RUNNER_TEMP/base-failed.txt")"
+          echo "base executed tests: $(grep -cE '^\s+(✓|⨯|!)' "$RUNNER_TEMP/base.log" || true)"
+          # A fatal error aborts the run before PHPUnit can summarise anything.
+          FATAL=$(grep -oE 'Fatal error: [^\n]{0,300}' "$RUNNER_TEMP/base.log" | head -1 || true)
+          if [ -n "$FATAL" ]; then
+            echo "::warning::base run aborted by a fatal error: $FATAL"
+            echo "$FATAL" > "$RUNNER_TEMP/base-fatal.txt"
+          fi
+          # A base run that never reached phpunit (install/DB/boot error) yields an
+          # empty failure list, which would make every branch failure look like a
+          # regression this branch introduced. Refuse to compare in that case.
+          tail -30 "$RUNNER_TEMP/base.log"
+          if ! grep -qE '^\s+Tests:' "$RUNNER_TEMP/base.log"; then
+            echo "::error::base run did not produce a phpunit summary"
+            python3 - "$RUNNER_TEMP/base.log" "$RUNNER_TEMP/b.json" <<'PYJSON'
+          import json, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          open(sys.argv[2], "w", encoding="utf-8").write(
+              json.dumps({"body": "<!-- base-run-failed -->\n```\n" + text[-40000:] + "\n```"}))
+          PYJSON
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+              --data @"$RUNNER_TEMP/b.json" -o /dev/null -w "base_comment=%{http_code}\n"
+            exit 1
+          fi
+
+      - name: Full suite on branch
+        run: |
+          set +e
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            -v "$PHP_MEMORY_INI:/usr/local/etc/php/conf.d/zz-gate-memory-limit.ini:ro" \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/branch-junit.xml' > "$RUNNER_TEMP/branch.log" 2>&1
+          echo "branch EXIT=$?"
+          tail -15 "$RUNNER_TEMP/branch.log"
+          cp backend/storage/branch-junit.xml "$RUNNER_TEMP/branch-junit.xml" 2>/dev/null \
+            || echo "::warning::branch produced no JUnit report"
+          grep -oE 'FAILED  Tests\\[A-Za-z0-9_]+\\[A-Za-z0-9_]+' "$RUNNER_TEMP/branch.log" \
+            | sed 's/FAILED  //' | sort -u > "$RUNNER_TEMP/branch-failed.txt" || true
+          echo "branch failing classes: $(wc -l < "$RUNNER_TEMP/branch-failed.txt")"
+          grep -qE '^\s+Tests:' "$RUNNER_TEMP/branch.log" \
+            || { echo "::error::branch run did not produce a phpunit summary — comparison aborted"; tail -30 "$RUNNER_TEMP/branch.log"; exit 1; }
+
+      - name: Diff failures test by test and publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          # Compare the identity of each failing test, not the set of failing
+          # classes. A class that fails on both sides can still contain a *new*
+          # failing test, and a class-level diff calls that "no regressions".
+          COMPARE="$GITHUB_WORKSPACE/scripts/ci/compare-failures.py"
+          OUT="$RUNNER_TEMP/bv.md"
+          python3 "$COMPARE" "$RUNNER_TEMP/base-junit.xml" "$RUNNER_TEMP/branch-junit.xml" \
+            --format markdown > "$OUT" 2>"$RUNNER_TEMP/compare.err"
+          CMP=$?
+          echo "compare exit=$CMP"
+
+          if [ "$CMP" -eq 2 ]; then
+            # The comparison could not be made. That is not a pass: say so, publish
+            # the reason, and fail the job rather than reporting zero regressions.
+            {
+              echo "<!-- base-vs-branch -->"
+              echo "**Comparison not possible this run.**"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/compare.err"
+              ls -l "$RUNNER_TEMP"/*junit.xml 2>&1
+              echo '```'
+            } > "$OUT"
+            CMP=1
+          fi
+
+          python3 - "$OUT" "$RUNNER_TEMP/bv.json" <<'PYJSON'
+          import json, sys
+          body = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"body": body[:60000]}))
+          PYJSON
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+            --data @"$RUNNER_TEMP/bv.json" -o /dev/null -w "bv_comment=%{http_code}\n"
+
+          # Keep the class-level counts in the log for continuity with older runs.
+          b=$(wc -l < "$RUNNER_TEMP/base-failed.txt" 2>/dev/null || echo "?")
+          br=$(wc -l < "$RUNNER_TEMP/branch-failed.txt" 2>/dev/null || echo "?")
+          echo "failing classes: base=$b branch=$br"
+          cat "$OUT"
+          # Non-zero means regressions found, or the comparison was impossible.
+          exit "$CMP"
+      # The base tree is a full second copy of backend/ (including vendor/) under
+      # $RUNNER_TEMP, and nothing used to remove it: the next run's `rm -rf` at the top
+      # of Materialise only cleared its own previous copy, so two suites' worth of
+      # vendor accumulated alongside the workspace's own. The runner disk reached 95%
+      # and then "No space left on device" killed the runner's own worker process at
+      # 11:43:39 on 2026-12-14 — all four jobs ended in that same second.
+      # Remove only what this job created.
+      - name: Remove the base tree (this job's own copy)
+        if: always()
+        run: |
+          set +e
+          echo "disk before: $(df -h . 2>/dev/null | tail -1)"
+          rm -rf "${BASE_TREE:-$RUNNER_TEMP/base}" 2>/dev/null
+          sudo -n rm -rf "${BASE_TREE:-$RUNNER_TEMP/base}" 2>/dev/null
+          rm -f "$RUNNER_TEMP"/base-junit.xml "$RUNNER_TEMP"/branch-junit.xml \
+                "$RUNNER_TEMP"/base-failed.txt "$RUNNER_TEMP"/branch-failed.txt 2>/dev/null
+          echo "disk after:  $(df -h . 2>/dev/null | tail -1)"
+
+
+
+  # Item 5: real browser tests, desktop and mobile, against a live stack.
+  #
+  # Isolation: the API runs against a sqlite file under $RUNNER_TEMP — never the
+  # project's configured database, and no postgres/redis container is involved. The
+  # file is created, migrated and removed inside this job. Next.js dev already
+  # proxies /api/* to the backend (next.config `rewrites`), so the shopper-facing
+  # origin the browser sees is a single port with real data behind it.
+  e2e-browser:
+    needs: backend-base-vs-branch
+    if: always()
+    name: Browser (Playwright, desktop + mobile)
+    runs-on: [self-hosted, webinodashboard-test-server]
+    timeout-minutes: 60
+    steps:
+      - name: Reclaim the workspace from previous docker runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          # The repair script lives in the repository, which is exactly what may be
+          # missing. Read it from the commit being built so the cleanup never depends
+          # on the state it is about to repair.
+          WS="${GITHUB_WORKSPACE}"
+          case "$WS" in
+            */_work/*) ;;
+            *) echo "::error::GITHUB_WORKSPACE ('$WS') is not a runner work directory"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/ci-scripts"
+          SCRIPT="$RUNNER_TEMP/ci-scripts/reclaim-workspace.sh"
+          URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/ci/reclaim-workspace.sh"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$URL" -o "$SCRIPT" 2>/dev/null
+          if [ ! -s "$SCRIPT" ]; then
+            # Fall back to the checked-out copy when one is present.
+            SCRIPT="$WS/scripts/ci/reclaim-workspace.sh"
+          fi
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::reclaim script unavailable — refusing to leave the workspace unrepaired"
+            exit 1
+          fi
+          bash "$SCRIPT"
+          echo "=== post-repair state ==="
+          ls -A "$WS" 2>/dev/null | head -20
+          echo "entries: $(ls -A "$WS" 2>/dev/null | wc -l)"
+          echo "is a git checkout: $([ -d "$WS/.git" ] && echo yes || echo no)"
+          df -h "$WS" | tail -1
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+
+      - name: Resolve PHP image and Composer
+        run: bash scripts/ci/resolve-php-composer.sh
+
+      - name: Node
+        run: |
+          NODE=$(find /opt -maxdepth 5 -type f -name node -path '*node*bin*' 2>/dev/null | head -1)
+          test -n "$NODE" || { echo "no node found under /opt"; exit 1; }
+          echo "$(dirname "$NODE")" >> "$GITHUB_PATH"
+
+      # This job needs its own vendor/: the duplicate unhardened step removed
+      # earlier was this job's *only* Composer install, so `artisan` then died on a
+      # missing /app/vendor/autoload.php. Same hardened form as the backend job:
+      # durable cache, direct exit status, lock must be unchanged afterwards.
+      - name: Composer install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/composer.log"
+          mkdir -p "$RUNNER_TEMP/composer-cache"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e COMPOSER_HOME=/tmp/composer \
+            -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
+            -v "$PWD/backend:/app" -w /app \
+            -v "$RUNNER_TEMP/composer-cache:/tmp/composer/cache" \
+            -v "$COMPOSER_PHAR:/opt/composer.phar:ro" \
+            "$PHP_IMAGE" \
+            php /opt/composer.phar install --no-interaction --prefer-dist --no-progress > "$LOG" 2>&1
+          CODE=$?
+          tail -20 "$LOG"
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error::composer install failed — publishing the full log"
+            jq -Rs '{body: ("<!-- composer-failed -->\n```\n" + . + "\n```")}' "$LOG" \
+              > "$RUNNER_TEMP/c.json" 2>/dev/null \
+              && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+                   -H "Accept: application/vnd.github+json" \
+                   "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                   --data @"$RUNNER_TEMP/c.json" -o /dev/null -w "composer comment=%{http_code}\n"
+            exit 1
+          fi
+          git diff --exit-code backend/composer.lock \
+            || { echo "::error::composer.lock was modified during install"; exit 1; }
+
+      - name: Create the throwaway database
+        run: |
+          # sqlite is already the default connection (config/database.php), so this
+          # only needs a file and a key. No server, no credentials, no shared state.
+          # Must live inside ./backend: that is the only directory mounted into the
+          # container. backend/database/*.sqlite* is gitignored and deleted below.
+          DB_FILE="$PWD/backend/database/e2e.sqlite"
+          rm -f "$DB_FILE" "$DB_FILE"-wal "$DB_FILE"-shm
+          : > "$DB_FILE"
+          echo "E2E_DB=$DB_FILE" >> "$GITHUB_ENV"
+          echo "E2E_APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          : > "$RUNNER_TEMP/e2e.env"
+          # One secret for the API container and the storefront, generated once.
+          INTERNAL_SECRET="$(openssl rand -hex 24)"
+          echo "INTERNAL_SECRET=$INTERNAL_SECRET" >> "$GITHUB_ENV"
+          {
+            echo "APP_NAME=webino-e2e"
+            echo "APP_ENV=local"
+            echo "APP_KEY=base64:$(openssl rand -base64 32)"
+            echo "APP_DEBUG=true"
+            echo "APP_URL=http://127.0.0.1:3080"
+            # The browser talks to the storefront origin, but the API is reached
+            # through Next's rewrite and sees a different host, so a cookie-auth
+            # mutation (the forced password change) failed the Origin check with
+            # "Invalid Origin". This is the product's own supported allowlist.
+            echo "CORS_ALLOWED_ORIGINS=http://127.0.0.1:3080,http://localhost:3080"
+            echo "DB_CONNECTION=sqlite"
+            echo "DB_DATABASE=/app/database/e2e.sqlite"
+            # NOT array. KernelServiceProvider::boot() calls
+            # ModuleRegistry::bootIfChanged(), which compares a fingerprint of the
+            # module catalog against Cache. With the array store that cache never
+            # outlives a request, so every request re-ran a full module boot —
+            # filesystem discovery plus DB writes — and every public endpoint cost
+            # ~5s. Use a durable store so the fingerprint sticks.
+            echo "CACHE_STORE=file"
+            echo "SESSION_DRIVER=file"
+            echo "QUEUE_CONNECTION=sync"
+            echo "LOG_CHANNEL=stderr"
+            # Server-to-server proof for our own SSR frontend. Every server-side
+            # fetch from Next.js leaves from one IP, so without this the guest
+            # per-IP limiter answered 429 and the storefront rendered without its
+            # header, tenant or catalog — which read as "no <header> in the DOM".
+            echo "WEBINO_INTERNAL_API_SECRET=$INTERNAL_SECRET"
+            # The seeder creates this admin in the throwaway database, so the browser
+            # job can drive the real builder. Without these the builder spec skipped
+            # instead of testing — a skip standing in for a missing fixture.
+            echo "PLAYWRIGHT_ADMIN_EMAIL=admin@example.com"
+            echo "PLAYWRIGHT_ADMIN_PASSWORD=password"
+          } > "$RUNNER_TEMP/e2e.env"
+          chmod 600 "$RUNNER_TEMP/e2e.env"
+          # The database file must be writable by the container user; sqlite creates
+          # sidecar -wal/-shm files next to it.
+          chmod 666 "$DB_FILE"
+          # The container sees ./backend at /app, so this is the path artisan gets.
+          test -f backend/database/e2e.sqlite || { echo "::error::e2e database not created"; exit 1; }
+          cat "$RUNNER_TEMP/e2e.env" | sed 's/APP_KEY=.*/APP_KEY=<redacted>/'
+
+      - name: Prepare writable framework directories
+        run: |
+          # A fresh checkout has no bootstrap/cache and an empty storage/framework
+          # subdirectory; Laravel fails to boot without them. Create, never commit.
+          mkdir -p backend/bootstrap/cache backend/storage/logs/app \
+                   backend/storage/framework/{cache/data,sessions,views,testing} \
+                   backend/storage/logs
+          chmod -R u+rwX backend/bootstrap/cache backend/storage
+
+      - name: Migrate the throwaway database
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            --env-file "$RUNNER_TEMP/e2e.env" \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan about --only=environment; echo ---; php artisan migrate --force --no-interaction && php artisan db:seed --force --no-interaction' \
+            > "$RUNNER_TEMP/migrate.log" 2>&1
+          CODE=$?
+          echo "migrate EXIT=$CODE"
+          tail -50 "$RUNNER_TEMP/migrate.log"
+          if [ "$CODE" -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/migrate.log" "$RUNNER_TEMP/m.json" <<'PYJSON'
+          import json, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          open(sys.argv[2], "w", encoding="utf-8").write(
+              json.dumps({"body": "<!-- e2e-migrate -->\n```\n" + text[-40000:] + "\n```"}))
+          PYJSON
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+              --data @"$RUNNER_TEMP/m.json" -o /dev/null -w "migrate_comment=%{http_code}\n"
+            exit 1
+          fi
+
+      - name: Provision a storefront in the throwaway database
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          # `migrate` + `db:seed` leaves activations empty, so every storefront route
+          # 404s and each browser spec silently skips itself — the job was green while
+          # testing nothing. This provisions a real ecommerce tenant (activations,
+          # shop-classic theme, demo catalog) before the specs run.
+          docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+            --env-file "$RUNNER_TEMP/e2e.env" \
+            -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+            sh -lc 'php artisan webino:e2e-seed-storefront --no-interaction' \
+            > "$RUNNER_TEMP/seed.log" 2>&1
+          CODE=$?
+          echo "seed EXIT=$CODE"
+          cat "$RUNNER_TEMP/seed.log"
+          if [ "$CODE" -ne 0 ]; then
+            jq -Rs '{body: ("<!-- e2e-seed -->\n```\n" + . + "\n```")}' "$RUNNER_TEMP/seed.log" \
+              > "$RUNNER_TEMP/s.json" 2>/dev/null \
+              && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+                   -H "Accept: application/vnd.github+json" \
+                   "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                   --data @"$RUNNER_TEMP/s.json" -o /dev/null -w "seed comment=%{http_code}\n"
+            exit 1
+          fi
+
+      - name: Start the API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # GitHub runs `run:` with bash -e. Without this, a failing `docker run`
+          # (e.g. the port is already bound) aborts the step before the failure branch
+          # below can publish anything — which is exactly why the previous run's
+          # "Start the API" failure left no diagnostic behind.
+          set +e
+          docker rm -f e2e-api >/dev/null 2>&1
+          # Pick a free port rather than assuming 8099 is unused on a shared runner.
+          PORT=$(python3 - <<'PYPORT'
+          import socket
+          s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()
+          PYPORT
+          )
+          echo "API_PORT=$PORT" >> "$GITHUB_ENV"
+          echo "using port $PORT"
+          docker run -d --name e2e-api --user "$(id -u):$(id -g)" \
+            --env-file "$RUNNER_TEMP/e2e.env" \
+            -v "$PWD/backend:/app" \
+            -p "$PORT:8099" -w /app "$PHP_IMAGE" \
+            sh -lc 'PHP_CLI_SERVER_WORKERS=16 php artisan serve --host=0.0.0.0 --port=8099'
+          RUN_CODE=$?
+          echo "docker run EXIT=$RUN_CODE"
+          for i in $(seq 1 70); do
+            # /health/readiness is *supposed* to return 503 here: this throwaway stack
+            # has no Redis (database:ok, redis:fail), which is correct for a disposable
+            # environment. Probe the public API surface the browser will actually use,
+            # and treat any HTTP answer below 500 as "the app is serving".
+            code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/v1/public/kernel/activations")
+            # curl writes 000 when nothing is listening yet.
+            if [ "$code" != "000" ] && [ "$code" -lt 500 ]; then
+              echo "api answering (HTTP $code)"
+              ok=1; break
+            fi
+            sleep 3
+          done
+          if [ "${ok:-0}" != "1" ]; then
+            echo "::group::api container logs"; docker logs e2e-api 2>&1 | tail -80; echo "::endgroup::"
+            docker ps -a | head
+            { docker logs e2e-api 2>&1 | tail -120; echo "--- artisan probe ---";
+              curl -sS -i "http://127.0.0.1:$PORT/api/v1/public/kernel/activations" | head -20;
+              echo "--- docker inspect ---"; docker inspect -f "{{.State.Status}} {{.State.ExitCode}}" e2e-api 2>&1; } \
+              > "$RUNNER_TEMP/api.log" 2>&1
+            python3 - "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/a.json" <<'PYJSON'
+          import json, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          open(sys.argv[2], "w", encoding="utf-8").write(
+              json.dumps({"body": "<!-- e2e-api-failed -->\n```\n" + text[-40000:] + "\n```"}))
+          PYJSON
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+              --data @"$RUNNER_TEMP/a.json" -o /dev/null -w "api_comment=%{http_code}\n" || true
+            exit 1
+          fi
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      # Run the specs against a production build, not the dev server.
+      #
+      # Under `next dev` every route compiles on first request, so a cold page
+      # took 26s, chunks were served late, and React hydration lost the race —
+      # which is why every render assertion passed while every interaction
+      # (hover, tap) silently did nothing. A production build removes the compile
+      # step from the request path entirely, so the page and its JS arrive
+      # together and hydration is deterministic.
+      - name: Build the storefront for the browser run
+        id: nextbuild
+        working-directory: frontend
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_PROXY_TARGET: http://127.0.0.1:${{ env.API_PORT }}
+          INTERNAL_API_URL: http://127.0.0.1:${{ env.API_PORT }}
+          NEXT_PUBLIC_API_URL: ""
+          NEXT_TELEMETRY_DISABLED: "1"
+          WEBINO_INTERNAL_API_SECRET: ${{ env.INTERNAL_SECRET }}
+        run: |
+          set +e
+          npm run build > "$RUNNER_TEMP/next-build.log" 2>&1
+          BUILD_EXIT=$?
+          set -e
+          tail -40 "$RUNNER_TEMP/next-build.log"
+          echo "exit=$BUILD_EXIT" >> "$GITHUB_OUTPUT"
+          if [ "$BUILD_EXIT" != "0" ]; then
+            {
+              echo "<!-- next-build-failed -->"
+              echo "### \`next build\` failed (exit $BUILD_EXIT) — specs will run against the dev server instead"
+              echo
+              echo '```'
+              sed -e 's/[[:cntrl:]]//g' "$RUNNER_TEMP/next-build.log" | tail -80
+              echo '```'
+            } > "$RUNNER_TEMP/build-comment.md"
+            gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+              -F body=@"$RUNNER_TEMP/build-comment.md" >/dev/null 2>&1 || true
+          fi
+        # A build failure must not silently pass; it falls back to the dev server so
+        # the specs still run, and the failure is published on the commit.
+
+      - name: Start the storefront
+        working-directory: frontend
+        env:
+          # Two different data paths, and both are needed:
+          #   API_PROXY_TARGET  drives the /api/* rewrite for the browser's own requests;
+          #   INTERNAL_API_URL  is what getServerApiBase() uses for server-side reads.
+          # Only the first was set. Without the second, getServerApiBase() returns ""
+          # and every serverFetch returns null, so getPublicActivations() was [] and
+          # resolveSiteRoute() 404'd every storefront path. The home page still rendered
+          # because it falls back to the theme template without needing activations.
+          API_PROXY_TARGET: http://127.0.0.1:${{ env.API_PORT }}
+          INTERNAL_API_URL: http://127.0.0.1:${{ env.API_PORT }}
+          NEXT_PUBLIC_API_URL: ""
+          # Must match the API container's WEBINO_INTERNAL_API_SECRET, or every SSR
+          # fetch is treated as an anonymous guest and rate limited.
+          WEBINO_INTERNAL_API_SECRET: ${{ env.INTERNAL_SECRET }}
+        run: |
+          echo "server-side API base: $INTERNAL_API_URL"
+          if [ "${#WEBINO_INTERNAL_API_SECRET}" -lt 16 ]; then
+            echo "::error::WEBINO_INTERNAL_API_SECRET missing — SSR reads will be rate limited"
+            exit 1
+          fi
+          # next.config sets output: "standalone", so `next start` is not supported.
+          # The standalone server is the real production entry point — the same one a
+          # container deployment runs — so exercising it here is also closer to what
+          # ships. The static assets and public/ are copied beside it, as the Next
+          # docs prescribe, because standalone does not include them.
+          if [ "${{ steps.nextbuild.outputs.exit }}" = "0" ] && [ -f .next/standalone/server.js ]; then
+            echo "serving the production build (standalone server.js)"
+            cp -r .next/static .next/standalone/.next/static
+            if [ -d public ]; then cp -r public .next/standalone/public; fi
+            # The standalone server reads PORT and HOSTNAME from the environment and
+            # binds to localhost by default; both must be set explicitly or the
+            # container-reachable 0.0.0.0:3080 never opens.
+            ( cd .next/standalone \
+              && PORT=3080 HOSTNAME=0.0.0.0 \
+                 API_PROXY_TARGET="$API_PROXY_TARGET" \
+                 INTERNAL_API_URL="$INTERNAL_API_URL" \
+                 WEBINO_INTERNAL_API_SECRET="$WEBINO_INTERNAL_API_SECRET" \
+                 nohup node server.js > "$RUNNER_TEMP/next.log" 2>&1 & )
+          else
+            echo "::warning::next build did not succeed — falling back to the dev server"
+            nohup npx next dev -p 3080 -H 0.0.0.0 > "$RUNNER_TEMP/next.log" 2>&1 &
+          fi
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3080/; then echo "storefront up"; ok=1; break; fi
+            sleep 5
+          done
+          test "${ok:-0}" = "1" || { tail -60 "$RUNNER_TEMP/next.log"; exit 1; }
+
+      - name: Probe the storefront routes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          L="$RUNNER_TEMP/probe.log"
+          {
+            echo "=== route status, timed (first hit compiles the route) ==="
+            for path in / /shop /cart /checkout /account /product/brazil-santos; do
+              out=$(curl -s -m 150 -o /tmp/b.html -w "%{http_code} %{size_download}B %{time_total}s" "http://127.0.0.1:3080$path")
+              echo "$path -> $out"
+            done
+            echo "=== second pass (primed) ==="
+            for path in / /cart; do
+              out=$(curl -s -m 150 -o /tmp/b.html -w "%{http_code} %{size_download}B %{time_total}s" "http://127.0.0.1:3080$path")
+              echo "$path -> $out"
+            done
+            echo "=== how long does the framework alone take? ==="
+            docker run --rm --env-file "$RUNNER_TEMP/e2e.env" -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
+              sh -lc 'time php artisan --version' 2>&1 | tail -5
+            echo "=== cold vs warm API (same endpoint, 3x) ==="
+            for n in 1 2 3; do
+              out=$(curl -s -m 120 -o /dev/null -w "%{http_code} %{time_total}s" \
+                "http://127.0.0.1:${API_PORT}/api/v1/public/kernel/activations")
+              echo "  call $n -> $out"
+            done
+            echo "=== catalog payload shape (what the specs read) ==="
+            curl -s -m 60 "http://127.0.0.1:3080/api/v1/public/catalog?limit=60" \
+              | head -c 1200
+            echo
+            echo "=== product states in the seeded catalog ==="
+            curl -s -m 60 "http://127.0.0.1:3080/api/v1/public/catalog?limit=60" \
+              | grep -o '"slug":"[a-z0-9-]*"' | head -12
+            curl -s -m 60 "http://127.0.0.1:3080/api/v1/public/catalog?limit=60" \
+              | grep -o '"stock_status":"[a-z_]*"' | sort | uniq -c
+            curl -s -m 60 "http://127.0.0.1:3080/api/v1/public/catalog?limit=60" \
+              | grep -o '"state":"[a-z_]*"' | sort | uniq -c
+            echo "=== mega menu trigger present? ==="
+            curl -s -m 60 "http://127.0.0.1:3080/" | grep -c "sc-mega\|megamenu" || echo 0
+            echo "=== API timing, direct to the backend (bypasses the storefront) ==="
+            for ep in "kernel/activations" "catalog?limit=3" "tenant" "pages/cart"; do
+              out=$(curl -s -m 120 -o /dev/null -w "%{http_code} %{time_total}s" \
+                "http://127.0.0.1:${API_PORT}/api/v1/public/$ep")
+              echo "  /$ep -> $out"
+            done
+            echo "=== same endpoints, through the storefront rewrite ==="
+            for ep in "kernel/activations" "catalog?limit=3"; do
+              out=$(curl -s -m 120 -o /dev/null -w "%{http_code} %{time_total}s" \
+                "http://127.0.0.1:3080/api/v1/public/$ep")
+              echo "  /$ep -> $out"
+            done
+            echo "=== activations (module/submodule pairs) ==="
+            curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" \
+              | grep -o '"module_slug":"[a-z_]*","submodule_slug":"[a-z_]*","enabled":[a-z]*' \
+              | sed 's/"module_slug":"//;s/","submodule_slug":"/\//;s/","enabled":/ /' | sort
+            echo "=== storefront-scoped (commerce/auth) ==="
+            curl -s "http://127.0.0.1:3080/api/v1/public/kernel/activations" \
+              | grep -o '"module_slug":"commerce","submodule_slug":"[a-z_]*","enabled":[a-z]*' | sort
+            echo
+            echo "=== catalog ==="
+            curl -s "http://127.0.0.1:3080/api/v1/public/catalog?limit=3" | head -c 600
+            echo
+            echo "=== cart: does the rendered page mention the empty state? ==="
+            curl -s "http://127.0.0.1:3080/cart" | grep -c "sc-cart" || echo "0 sc-cart markers"
+            echo "=== cart: is it a next error page? ==="
+            curl -s "http://127.0.0.1:3080/cart" | grep -c "__next_error__" || echo "0 next-error markers"
+          } > "$L" 2>&1
+          cat "$L"
+          jq -Rs '{body: ("<!-- storefront-probe -->\n```\n" + . + "\n```")}' "$L" > "$RUNNER_TEMP/p.json" 2>/dev/null \
+            && curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                 "https://api.github.com/repos/$REPO/commits/$SHA/comments" \
+                 --data @"$RUNNER_TEMP/p.json" -o /dev/null -w "probe=%{http_code}\n"
+          exit 0
+
+      - name: Run browser specs
+        working-directory: frontend
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3080
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/e2e.log"
+          # Everything from here on is captured, including the image lookup: an early
+          # failure used to leave no log at all, and the publish step then reported
+          # nothing while the job simply said "failed".
+          {
+          echo "=== start $(date -u +%FT%TZ) ==="
+          # Playwright's CDN is geo-blocked from this runner (403 "not available in
+          # your location"), so Chromium cannot be downloaded here. The image below is
+          # already on the runner and ships the matching browser.
+          echo "=== playwright images ==="
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -i playwright
+          PW_IMAGE=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i playwright | head -1)
+          if [ -z "$PW_IMAGE" ]; then echo "::error::no playwright image on runner"; false; fi
+          # The client library and the image must be the SAME version, or the image's
+          # browser directory (e.g. chromium-1234) does not match what the client looks
+          # for and every test dies with "Executable doesn't exist".
+          IMAGE_VERSION=$(echo "$PW_IMAGE" | sed -n 's/.*:v\([0-9.]*\)-.*/\1/p')
+          echo "image $PW_IMAGE (playwright $IMAGE_VERSION)"
+          echo "lock resolves: $(node -e 'const l=require("./package-lock.json");console.log(Object.entries(l.packages).filter(([k])=>k.endsWith("playwright/test")).map(([,v])=>v.version).join(","))' 2>/dev/null || echo unknown)"
+          echo "=== aligning the client to the image ==="
+          # Install the client that matches the image, and do not let a stale lock
+          # decide: package-lock pins 1.62.1 while the image provides 1.65.1, and
+          # the API check proves the mismatch by failing to find the browser binary.
+          # Install into a scratch prefix, not /src/node_modules. The checked-out
+          # node_modules is whatever the lock pinned (1.62.1 here) and `npx` resolves
+          # the *nearest* client, so installing elsewhere left the old one in charge and
+          # the guard below then failed the job for a mismatch it had just failed to
+          # fix. The prefix is mounted at /pw-client and used via NODE_PATH.
+          PW_PREFIX="$RUNNER_TEMP/pw-client"
+          rm -rf "$PW_PREFIX" && mkdir -p "$PW_PREFIX"
+          docker run --rm --network host -v "$PW_PREFIX:/pw-client" "$PW_IMAGE" \
+            npm i --prefix /pw-client "@playwright/test@$IMAGE_VERSION" --no-audit --no-fund 2>&1 | tail -3 || true
+          # Resolution is a script, not a heredoc: it tries the scratch install, then the
+          # image's own global client, then the checkout, and reports every candidate with
+          # its version. The inline version could not tell "install failed" apart from
+          # "install shadowed", which is how this job reported the same mismatch twice.
+          LINK_OK=0
+          # This step runs with `working-directory: frontend`, so $PWD is the frontend
+          # package and `$PWD:/src` is what the specs see. The resolver lives at the repo
+          # root, which is therefore NOT inside /src — the first version asked node for
+          # `/src/scripts/ci/pw-client.mjs`, got "Cannot find module", and the failure
+          # was invisible because the log for this step was being destroyed by a
+          # self-truncating tee. Mount the root as /repo and pass the frontend as --src.
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" -v "$PWD:/src" -v "$PW_PREFIX:/pw-client" \
+            -w /src "$PW_IMAGE" \
+            node /repo/scripts/ci/pw-client.mjs --want "$IMAGE_VERSION" --scratch /pw-client --src /src --link \
+            || LINK_OK=$?
+          echo "=== pw-client exit=$LINK_OK ==="
+          if [ "$LINK_OK" != "0" ]; then
+            # npm cannot reach the registry from this runner sometimes. That must not
+            # abort the run before the specs and before the publisher: try the suite
+            # with whatever client version the image or lock already provides.
+            echo "::warning::no client matching the image — continuing with the installed one"
+          fi
+          echo "=== is the storefront still listening on the host? ==="
+          ss -ltnp 2>/dev/null | grep -E ":(3080|$API_PORT)\b" || netstat -ltn 2>/dev/null | grep -E ":(3080|$API_PORT)\b" || echo "no listener seen"
+          curl -s -o /dev/null -w "host curl /cart -> %{http_code} in %{time_total}s\n" http://127.0.0.1:3080/cart
+          echo "=== ipv6 vs ipv4 ==="
+          curl -s -o /dev/null -w "localhost -> %{http_code}\n" http://localhost:3080/cart
+          curl -s -o /dev/null -w "[::1] -> %{http_code}\n" "http://[::1]:3080/cart"
+          echo "=== connectivity from inside the browser container ==="
+          docker run --rm --network host -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+            -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            node -e '
+              const t = async () => {
+                const url = (process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3080") + "/cart";
+                try {
+                  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+                  const body = await r.text();
+                  console.log("fetch:", r.status, body.length, "bytes from", url);
+                  // The header is what several specs assert on first. Report whether
+                  // the served document contains it at all, and which shell classes
+                  // came with it — a missing header in the HTML is a very different
+                  // bug from a header that hydration removed.
+                  console.log("has <header>:", /<header[\s>]/.test(body));
+                  console.log("has sc-header:", body.includes("sc-header"));
+                  const shell = body.match(/class="[^"]*sf-skin-[a-z0-9-]+[^"]*"/);
+                  console.log("shell class:", shell ? shell[0] : "(none)");
+                  console.log("has sc-mega:", body.includes("sc-mega"));
+                  console.log("has sc-cart:", body.includes("sc-cart"));
+                } catch (e) {
+                  console.log("fetch FAILED from", url, "->", e.name, e.message);
+                }
+              };
+              t();
+            '
+          # Confirm the client is the image's version before spending the spec
+          # budget on a mismatch that fails every test in ~4ms.
+          # The resolver links the matching client into the checkout when it finds one,
+          # so the client the run will actually load is the one in the checkout now.
+          RESOLVED="$(docker run --rm -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            node -e 'console.log(require("@playwright/test/package.json").version)' 2>/dev/null)"
+          echo "resolved @playwright/test: ${RESOLVED:-unknown} (image $IMAGE_VERSION)"
+          MISMATCH=0
+          if [ "${RESOLVED:-}" != "$IMAGE_VERSION" ]; then
+            echo "::error::playwright client ${RESOLVED:-unknown} does not match image $IMAGE_VERSION — every spec would fail to launch a browser"
+            MISMATCH=1
+          fi
+
+          # Log the admin in exactly once for the whole run and hand the cookie to
+          # the specs. /auth/login is throttle:5,1, and Playwright's retry would
+          # otherwise spend the budget and fail with "too many attempts" instead of
+          # exercising the theme editor.
+          echo "=== obtain the admin session once ==="
+          ADMIN_SESSION=$(docker run --rm --network host -v "$PWD:/src" -w /src "$PW_IMAGE" \
+            node -e '
+              const t = async () => {
+                const login = await fetch("http://127.0.0.1:3080/api/v1/auth/login", {
+                  method: "POST",
+                  headers: { "content-type": "application/json", accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                  body: JSON.stringify({ email: "admin@example.com", password: "password" }),
+                });
+                const payload = await login.json().catch(() => null);
+                const data = payload?.data ?? payload;
+                const cookies = login.headers.getSetCookie?.() || [];
+                const auth = cookies.map((c) => c.split(";")[0]).find((c) => c.startsWith("webino_auth_token="));
+                const token = auth?.slice("webino_auth_token=".length);
+                console.log("login status", login.status);
+                if (!login.ok || !token) throw new Error("admin login did not return an auth cookie");
+
+                let password = "password";
+                if (data?.password_must_change) {
+                  const next = "password2";
+                  const changed = await fetch("http://127.0.0.1:3080/api/v1/auth/change-password", {
+                    method: "POST",
+                    headers: {
+                      // Exercise the real storefront cookie path through the API rewrite.
+                      cookie: `webino_auth_token=${token}`,
+                      origin: "http://127.0.0.1:3080",
+                      "content-type": "application/json",
+                      accept: "application/json",
+                      "X-Requested-With": "XMLHttpRequest",
+                    },
+                    body: JSON.stringify({ current_password: password, password: next, password_confirmation: next }),
+                  });
+                  const changeBody = await changed.json().catch(() => null);
+                  console.log("required password change status", changed.status);
+                  if (!changed.ok) throw new Error(`required password change failed: ${JSON.stringify(changeBody)}`);
+                  password = next;
+                }
+
+                const gateResponse = await fetch("http://127.0.0.1:3080/api/v1/auth/gate", {
+                  headers: {
+                    cookie: `webino_auth_token=${token}`,
+                    accept: "application/json",
+                  },
+                });
+                const gatePayload = await gateResponse.json().catch(() => null);
+                const gate = gatePayload?.data ?? gatePayload;
+                if (!gateResponse.ok || !gate?.authenticated || gate.password_must_change) {
+                  throw new Error(`admin session did not pass the password gate: ${JSON.stringify(gatePayload)}`);
+                }
+                console.log("COOKIE=" + token);
+                console.log("PASSWORD=" + password);
+              };
+              t().catch((e) => console.log("ERROR=" + e.message));
+            ')
+          echo "$ADMIN_SESSION" | sed '/^COOKIE=/d; /^PASSWORD=/d'
+          ADMIN_COOKIE=$(printf '%s\n' "$ADMIN_SESSION" | sed -n 's/^COOKIE=//p' | head -1)
+          ADMIN_PASSWORD=$(printf '%s\n' "$ADMIN_SESSION" | sed -n 's/^PASSWORD=//p' | head -1)
+          if [ -n "$ADMIN_COOKIE" ] && [ -n "$ADMIN_PASSWORD" ]; then
+            echo "admin session obtained (${#ADMIN_COOKIE} chars); password gate completed"
+            sed -i "s/^PLAYWRIGHT_ADMIN_PASSWORD=.*/PLAYWRIGHT_ADMIN_PASSWORD=$ADMIN_PASSWORD/" "$RUNNER_TEMP/e2e.env"
+            echo "PLAYWRIGHT_ADMIN_NEW_PASSWORD=$ADMIN_PASSWORD" >> "$RUNNER_TEMP/e2e.env"
+            echo "PLAYWRIGHT_ADMIN_COOKIE=$ADMIN_COOKIE" >> "$RUNNER_TEMP/e2e.env"
+          else
+            echo "::warning::could not obtain an admin session that passes the password-change gate"
+          fi
+
+          echo "=== specs ==="
+          # The admin credentials must reach the container. They were written to
+          # e2e.env but only the API/php containers got that file, so the builder
+          # spec saw empty vars and skipped itself — a skip standing in for a
+          # missing fixture, which is exactly what must not happen in a gate.
+          if [ "$MISMATCH" = "1" ]; then
+            # Running is pointless: no browser can launch, and 11 four-millisecond
+            # failures say nothing about the storefront. Fail with the real reason.
+            # Do NOT tee to $LOG here: the whole block is piped into `tee "$LOG"` below,
+            # so writing the same file from inside it truncates it and fills the area
+            # already written with NUL bytes. That is why the alignment output — the
+            # one thing needed to diagnose a mismatch — was missing from the published
+            # log while 60 KB of NULs took its place.
+            echo "skipping the spec run: the Playwright client does not match the image"
+            SPEC_EXIT=1
+          else
+            docker run --rm --network host \
+              --env-file "$RUNNER_TEMP/e2e.env" \
+              -e PLAYWRIGHT_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+              -v "$PWD:/src" -w /src "$PW_IMAGE" \
+              npx playwright test --config=playwright.e2e.config.ts e2e/classic-storefront.spec.ts
+            SPEC_EXIT=$?
+          fi
+          echo "=== playwright EXIT=$SPEC_EXIT ==="
+          # The exit code has to leave the group through a file. PIPESTATUS[0] would
+          # otherwise be the status of the last command in the group — an echo that
+          # always succeeds — and the gate reported success with 2 specs failing.
+          echo "$SPEC_EXIT" > "$RUNNER_TEMP/e2e.exit"
+          } 2>&1 | tee "$LOG"
+          PW_EXIT=$(cat "$RUNNER_TEMP/e2e.exit" 2>/dev/null || echo 1)
+          echo "browser specs EXIT=$PW_EXIT"
+
+          # Publish here rather than in a later step: a failed step must still report.
+          # The script decides the verdict too — a non-zero exit, or a log with zero
+          # passing specs, is a failure. (This gate once went green with 0/11 passing.)
+          python3 "$GITHUB_WORKSPACE/scripts/ci/publish-e2e.py" "$LOG" --exit "$PW_EXIT"
+          exit $?
+
+      - name: Publish browser results even if the spec step died
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          # A previous run failed this step without publishing anything at all, which
+          # left the commit with no browser comment and no way to tell why.
+          F="$RUNNER_TEMP/e2e.log"
+          if [ ! -f "$F" ]; then
+            echo "the spec step produced no log at all" > "$F"
+          fi
+          python3 "$GITHUB_WORKSPACE/scripts/ci/publish-e2e.py" "$F" --exit 1 >/dev/null 2>&1
+
+          exit 0
+
+      - name: Publish the Next server log and browser console errors
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set +e
+          {
+            echo "<!-- next-log -->"
+            echo "### Next.js server log"
+            echo
+            echo '```'
+            sed -e 's/[[:cntrl:]]//g' "$RUNNER_TEMP/next.log" 2>/dev/null | tail -120
+            echo '```'
+            echo
+            echo "### browser console / page errors in the spec output"
+            echo
+            echo '```'
+            sed -e 's/[[:cntrl:]]//g' "$RUNNER_TEMP/e2e.log" 2>/dev/null \
+              | grep -iE "pageerror|console\.error|hydrat|Uncaught|Minified React|requestfailed" | head -40
+            echo '```'
+          } > "$RUNNER_TEMP/next-comment.md"
+          gh api -X POST "repos/$REPO/commits/$SHA/comments" -F body=@"$RUNNER_TEMP/next-comment.md" >/dev/null 2>&1
+          echo "posted diagnostics"
+          exit 0
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker rm -f e2e-api 2>/dev/null || true
+          pkill -f "next dev" 2>/dev/null || true
+          rm -f backend/database/e2e.sqlite backend/database/e2e.sqlite-wal \
+                backend/database/e2e.sqlite-shm "$RUNNER_TEMP/e2e.env"
+

@@ -66,6 +66,8 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     logo_404_url?: string
     bg_404?: string
     login_image_url?: string
+    /** Reference `login_icon_image` — small mark shown above the login form. */
+    login_icon_image?: string
     loading_icon_url?: string
     mobile_bottom_menu_enabled?: boolean
     mobile_bottom_menu?: ClassicThemeLink[]
@@ -92,6 +94,10 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     deals_timer_title?: string
     mega_menu?: boolean
     mega_menu_title?: string
+    /** Categories listed in the mega panel (default 12). */
+    mega_category_limit?: number
+    /** Child links shown per category (default 24). */
+    mega_child_limit?: number
     sticky_desktop?: boolean
     banner_enabled?: boolean
     banner_type?: string
@@ -147,6 +153,14 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     social_eitaa?: string
     /** Feature / payment badges: title, image, href */
     payment_methods?: ClassicThemeLink[]
+    /** «امکان خرید به صورت قسط/چک/وب‌اپ» badges: title, image, href */
+    installment_badges?: ClassicThemeLink[]
+    /** Best sellers list inside the footer (reference `site-footer__latests`). */
+    show_latest_products?: boolean
+    /** Heading for that rail; empty falls back to the built-in label. */
+    latest_products_title?: string
+    show_back_to_top?: boolean
+    back_to_top_label?: string
     show_developer_credit?: boolean
     developer_title?: string
     developer_name?: string
@@ -204,6 +218,26 @@ export type ClassicThemeSettings = StorefrontAppearanceColors & {
     product_spec_tab?: boolean
     wishlist_enabled?: boolean
     order_tracking_enabled?: boolean
+    /** «کلاسیک» PDP (reference `single_product_*`). */
+    pdp_warranty_text?: string
+    pdp_notice_content?: string
+    pdp_shipping_min_days?: number
+    pdp_shipping_max_days?: number
+    pdp_partpay_title?: string
+    pdp_partpay_text?: string
+    pdp_partpay_link?: string
+    pdp_partpay_image?: string
+    pdp_description_limit?: number
+    pdp_gallery_thumbs_layout?: "side" | "bottom"
+    pdp_price_chart?: boolean
+    pdp_sold_out_related?: boolean
+    pdp_upsell_carousel?: boolean
+    pdp_marketing_busy?: boolean
+    /** «جشنواره» banner on /amazing-offers — separate desktop + mobile art. */
+    offers_banner_image?: string
+    offers_banner_mobile?: string
+    offers_banner_href?: string
+    offers_timer_end?: string
   }
   archive?: {
     sidebar_enabled?: boolean

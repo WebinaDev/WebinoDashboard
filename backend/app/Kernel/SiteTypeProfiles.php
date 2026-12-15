@@ -31,7 +31,9 @@ final class SiteTypeProfiles
             'ecommerce' => [
                 'name_fa' => 'فروشگاه اینترنتی',
                 'name_en' => 'E-commerce',
-                'theme' => 'ecommerce-starter',
+                // Kept in sync with ThemeCatalog::suggestedDefaultForSiteType(),
+                // which is the resolver; this is only the last-resort fallback.
+                'theme' => 'shop-classic',
                 'modules' => array_merge(self::coreModules(), self::accountingModules(), [
                     'corporate' => ['testimonials'],
                     'commerce' => ['catalog', 'brands', 'attributes', 'variants', 'pricing', 'marketplace', 'cart', 'checkout', 'orders', 'c2c', 'wallet', 'pos', 'inventory', 'accounting'],
@@ -84,7 +86,11 @@ final class SiteTypeProfiles
             'coffee' => [
                 'name_fa' => 'قهوه',
                 'name_en' => 'Coffee',
-                'theme' => 'ecommerce-starter',
+                // «coffee» is a *shop* vertical (coffee-profile module + full
+                // commerce), not a café: it builds the «کلاسیک» storefront, not
+                // the café theme. Was 'ecommerce-starter', contradicting
+                // ThemeCatalog and the setup API.
+                'theme' => 'shop-classic',
                 'modules' => array_merge(self::coreModules(), self::accountingModules(), [
                     'corporate' => ['testimonials'],
                     'commerce' => ['catalog', 'brands', 'attributes', 'variants', 'pricing', 'marketplace', 'cart', 'checkout', 'orders', 'c2c', 'wallet', 'pos', 'inventory', 'accounting'],

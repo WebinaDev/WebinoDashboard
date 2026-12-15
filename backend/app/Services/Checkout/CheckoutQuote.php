@@ -83,7 +83,16 @@ class CheckoutQuote
         $couponDiscount = $discount;
         $member = app(MembershipService::class)->shopDiscount($tenantId, $userId, $payload);
         $memberMinor = min((int) ($member['discount_minor'] ?? 0), max(0, $subtotal - $couponDiscount));
-        $discount = $couponDiscount + $memberMinor;
+        // Package («پکیج») discount: the merchant's bundle rule on the items in the cart,
+        // capped at what is left after coupon + membership so a discount never exceeds the goods.
+        $package = app(\App\Services\Packages\PackageService::class)->discountFor($tenantId, $payload);
+        $packageMinor = min((int) ($package['discount_minor'] ?? 0), max(0, $subtotal - $couponDiscount - $memberMinor));
+        if ($packageMinor <= 0) {
+            $package = null;
+        } elseif ($package !== null) {
+            $package['discount_minor'] = $packageMinor;
+        }
+        $discount = $couponDiscount + $memberMinor + $packageMinor;
         $afterDiscount = max(0, $subtotal - $discount);
         $virtual = MembershipService::virtualOnly($lines);
 
@@ -152,7 +161,7 @@ class CheckoutQuote
             'subtotal_minor' => $subtotal,
             'coupon' => $applied ? [
                 'code' => $applied['coupon']->code,
-                'discount_minor' => $discount,
+                'discount_minor' => $couponDiscount,
                 'free_shipping' => (bool) $applied['free_shipping'],
                 'shipping_discount_minor' => $couponShipping,
                 'auto' => $code === '',
@@ -164,6 +173,8 @@ class CheckoutQuote
                 'discount_minor' => $memberMinor,
                 'label' => __('membership.discount_line', ['percent' => rtrim(rtrim(number_format((float) $member['percent'], 2, '.', ''), '0'), '.')]),
             ] : null,
+            'package_discount' => $package,
+            'package_discount_minor' => $packageMinor,
             'discount_minor' => $discount,
             'requires_shipping' => ! $virtual,
             'shipping_rates' => array_map(fn ($r) => [

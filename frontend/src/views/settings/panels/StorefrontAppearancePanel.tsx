@@ -1,6 +1,6 @@
 "use client"
 
-import { checkoutFieldOrder } from "@/themes/ecommerce-classic/components/ClassicCheckout"
+import { checkoutFieldOrder } from "@/themes/ecommerce-classic/components/classic-checkout"
 import { useEffect, useState, type ReactNode } from "react"
 import { useLocale, useTranslations } from "next-intl"
 
@@ -300,6 +300,7 @@ export function StorefrontAppearancePanel() {
   const popularKeywords = asList(header.popular_search_keywords)
   const features = asList(commerce.features)
   const payments = asList(footer.payment_methods)
+  const installmentBadges = asList(footer.installment_badges)
 
   const setSection = (section: string, patch: Dict) => {
     setDraft({ ...draft, [section]: { ...asObj(draft[section]), ...patch } })
@@ -393,10 +394,25 @@ export function StorefrontAppearancePanel() {
                 value={String(typography.rating_color ?? "#f9bc00")}
                 onChange={(v) => setSection("typography", { rating_color: v })}
               />
+              <FieldSwitch
+                label={t("dark_mode_default")}
+                checked={Boolean(draft.dark_mode_default)}
+                onChange={(v) => setDraft({ ...draft, dark_mode_default: v })}
+              />
               <FieldNumber
                 label={t("logo_height_desktop")}
                 value={Number(general.logo_height_desktop ?? 48)}
                 onChange={(v) => setSection("general", { logo_height_desktop: v })}
+              />
+              <FieldSelect
+                label={t("pdp_gallery_style")}
+                value={String(draft.pdp_gallery_style ?? "")}
+                options={[
+                  { value: "", label: t("inherit") },
+                  { value: "side", label: t("gallery_side") },
+                  { value: "bottom", label: t("gallery_bottom") },
+                ]}
+                onChange={(v) => setDraft({ ...draft, pdp_gallery_style: v })}
               />
               <FieldNumber
                 label={t("logo_height_mobile")}
@@ -420,6 +436,12 @@ export function StorefrontAppearancePanel() {
                 imageUrl={String(general.login_image_url ?? "")}
                 onPick={(item) => setSection("general", { login_image_url: item.url })}
                 onClear={() => setSection("general", { login_image_url: "" })}
+              />
+              <MediaPickerField
+                label={t("login_icon_image")}
+                imageUrl={String(general.login_icon_image ?? "")}
+                onPick={(item) => setSection("general", { login_icon_image: item.url })}
+                onClear={() => setSection("general", { login_icon_image: "" })}
               />
               <MediaPickerField
                 label={t("loading_icon_url")}
@@ -635,6 +657,20 @@ export function StorefrontAppearancePanel() {
                 value={String(header.mega_menu_title ?? "")}
                 onChange={(v) => setSection("header", { mega_menu_title: v })}
               />
+              <FieldText
+                label={t("mega_category_limit")}
+                value={String(header.mega_category_limit ?? "")}
+                onChange={(v) =>
+                  setSection("header", { mega_category_limit: Number(v.replace(/[^0-9]/g, "")) || undefined })
+                }
+              />
+              <FieldText
+                label={t("mega_child_limit")}
+                value={String(header.mega_child_limit ?? "")}
+                onChange={(v) =>
+                  setSection("header", { mega_child_limit: Number(v.replace(/[^0-9]/g, "")) || undefined })
+                }
+              />
               <FieldSwitch
                 label={t("sticky_desktop")}
                 checked={Boolean(header.sticky_desktop ?? true)}
@@ -690,6 +726,22 @@ export function StorefrontAppearancePanel() {
           <Card>
             <CardContent className="grid max-w-2xl gap-3 pt-6">
               <p className="text-muted-foreground text-sm leading-6">{t("copyright_fixed_hint")}</p>
+              <FieldSwitch
+                label={t("show_latest_products")}
+                checked={footer.show_latest_products !== false}
+                onChange={(v) => setSection("footer", { show_latest_products: v })}
+              />
+              <FieldText
+                label={t("latest_products_title")}
+                value={String(footer.latest_products_title ?? "")}
+                onChange={(v) => setSection("footer", { latest_products_title: v })}
+              />
+              <FieldText
+                label={t("copyright_sub")}
+                value={String(footer.copyright_sub ?? "")}
+                multiline
+                onChange={(v) => setSection("footer", { copyright_sub: v })}
+              />
               <FieldText
                 label={t("copyright_years")}
                 value={String(footer.copyright_years ?? "")}
@@ -1056,6 +1108,179 @@ export function StorefrontAppearancePanel() {
               </RepeaterShell>
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t("footer_socials_title")}</CardTitle>
+              <CardDescription>{t("footer_socials_desc")}</CardDescription>
+            </CardHeader>
+            <CardContent className="grid max-w-xl gap-3 pt-0">
+              <FieldText
+                label={t("social_instagram")}
+                value={String(footer.social_instagram ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_instagram: v })}
+              />
+              <FieldText
+                label={t("social_telegram")}
+                value={String(footer.social_telegram ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_telegram: v })}
+              />
+              <FieldText
+                label={t("social_twitter")}
+                value={String(footer.social_twitter ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_twitter: v })}
+              />
+              <FieldText
+                label={t("social_whatsapp")}
+                value={String(footer.social_whatsapp ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_whatsapp: v })}
+              />
+              <FieldText
+                label={t("social_facebook")}
+                value={String(footer.social_facebook ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_facebook: v })}
+              />
+              <FieldText
+                label={t("social_bale")}
+                value={String(footer.social_bale ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_bale: v })}
+              />
+              <FieldText
+                label={t("social_eitaa")}
+                value={String(footer.social_eitaa ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_eitaa: v })}
+              />
+              <FieldText
+                label={t("social_rubika")}
+                value={String(footer.social_rubika ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_rubika: v })}
+              />
+              <FieldText
+                label={t("social_soroush")}
+                value={String(footer.social_soroush ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_soroush: v })}
+              />
+              <FieldText
+                label={t("social_igap")}
+                value={String(footer.social_igap ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { social_igap: v })}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t("installment_badges")}</CardTitle>
+            </CardHeader>
+            <CardContent className="grid max-w-xl gap-3 pt-0">
+
+              <RepeaterShell
+                title={t("installment_badges")}
+                items={installmentBadges}
+                onAdd={() => setSection("footer", { installment_badges: [...installmentBadges, { title: "", image: "", href: "" }] })}
+                onRemove={(index) => setSection("footer", { installment_badges: installmentBadges.filter((_, i) => i !== index) })}
+              >
+                {(item, index) => (
+                  <>
+                    <FieldText
+                      label={t("item_label")}
+                      value={String(item.title ?? "")}
+                      onChange={(v) => {
+                        const next = installmentBadges.map((row, i) => (i === index ? { ...row, title: v } : row))
+                        setSection("footer", { installment_badges: next })
+                      }}
+                    />
+                    <MediaPickerField
+                      label={t("item_image")}
+                      imageUrl={String(item.image ?? "")}
+                      onPick={(picked) => {
+                        const next = installmentBadges.map((row, i) => (i === index ? { ...row, image: picked.url } : row))
+                        setSection("footer", { installment_badges: next })
+                      }}
+                      onClear={() => {
+                        const next = installmentBadges.map((row, i) => (i === index ? { ...row, image: "" } : row))
+                        setSection("footer", { installment_badges: next })
+                      }}
+                    />
+                    <FieldText
+                      label={t("item_href")}
+                      value={String(item.href ?? "")}
+                      dir="ltr"
+                      onChange={(v) => {
+                        const next = installmentBadges.map((row, i) => (i === index ? { ...row, href: v } : row))
+                        setSection("footer", { installment_badges: next })
+                      }}
+                    />
+                  </>
+                )}
+              </RepeaterShell>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t("footer_links_row_title")}</CardTitle>
+            </CardHeader>
+            <CardContent className="grid max-w-xl gap-3 pt-0">
+              <FieldSwitch
+                label={t("show_latest_products")}
+                checked={footer.show_latest_products !== false}
+                onChange={(v) => setSection("footer", { show_latest_products: v })}
+              />
+              <FieldSwitch
+                label={t("show_back_to_top")}
+                checked={footer.show_back_to_top !== false}
+                onChange={(v) => setSection("footer", { show_back_to_top: v })}
+              />
+              <FieldText
+                label={t("back_to_top_label")}
+                value={String(footer.back_to_top_label ?? "")}
+                onChange={(v) => setSection("footer", { back_to_top_label: v })}
+              />
+              <FieldSwitch
+                label={t("show_developer_credit")}
+                checked={Boolean(footer.show_developer_credit)}
+                onChange={(v) => setSection("footer", { show_developer_credit: v })}
+              />
+              <FieldText
+                label={t("developer_title")}
+                value={String(footer.developer_title ?? "")}
+                onChange={(v) => setSection("footer", { developer_title: v })}
+              />
+              <FieldText
+                label={t("developer_name")}
+                value={String(footer.developer_name ?? "")}
+                onChange={(v) => setSection("footer", { developer_name: v })}
+              />
+              <FieldText
+                label={t("developer_link")}
+                value={String(footer.developer_link ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("footer", { developer_link: v })}
+              />
+              <MediaPickerField
+                label={t("developer_logo")}
+                imageUrl={String(footer.developer_logo ?? "")}
+                onPick={(item) => setSection("footer", { developer_logo: item.url })}
+                onClear={() => setSection("footer", { developer_logo: "" })}
+              />
+              <FieldText
+                label={t("copyright_years")}
+                value={String(footer.copyright_years ?? "")}
+                onChange={(v) => setSection("footer", { copyright_years: v })}
+              />
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="commerce" className="space-y-4">
@@ -1374,6 +1599,131 @@ export function StorefrontAppearancePanel() {
                 checked={Boolean(commerce.order_tracking_enabled ?? true)}
                 onChange={(v) => setSection("commerce", { order_tracking_enabled: v })}
               />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t("pdp_section")}</CardTitle>
+              <CardDescription>{t("pdp_section_desc")}</CardDescription>
+            </CardHeader>
+            <CardContent className="grid max-w-xl gap-3 pt-0">
+              <FieldText
+                label={t("pdp_warranty_text")}
+                value={String(commerce.pdp_warranty_text ?? "")}
+                onChange={(v) => setSection("commerce", { pdp_warranty_text: v })}
+              />
+              <FieldText
+                label={t("pdp_notice_content")}
+                value={String(commerce.pdp_notice_content ?? "")}
+                multiline
+                onChange={(v) => setSection("commerce", { pdp_notice_content: v })}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <FieldNumber
+                  label={t("pdp_shipping_min_days")}
+                  value={Number(commerce.pdp_shipping_min_days ?? 1)}
+                  onChange={(v) => setSection("commerce", { pdp_shipping_min_days: v })}
+                />
+                <FieldNumber
+                  label={t("pdp_shipping_max_days")}
+                  value={Number(commerce.pdp_shipping_max_days ?? 3)}
+                  onChange={(v) => setSection("commerce", { pdp_shipping_max_days: v })}
+                />
+              </div>
+              <div className="border-border col-span-full mt-2 border-t pt-3">
+                <p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">{t("pdp_partpay_section")}</p>
+              </div>
+              <FieldText
+                label={t("pdp_partpay_title")}
+                value={String(commerce.pdp_partpay_title ?? "")}
+                onChange={(v) => setSection("commerce", { pdp_partpay_title: v })}
+              />
+              <FieldText
+                label={t("pdp_partpay_text")}
+                value={String(commerce.pdp_partpay_text ?? "")}
+                onChange={(v) => setSection("commerce", { pdp_partpay_text: v })}
+              />
+              <FieldText
+                label={t("pdp_partpay_link")}
+                value={String(commerce.pdp_partpay_link ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("commerce", { pdp_partpay_link: v })}
+              />
+              <MediaPickerField
+                label={t("pdp_partpay_image")}
+                imageUrl={String(commerce.pdp_partpay_image ?? "")}
+                onPick={(item) => setSection("commerce", { pdp_partpay_image: item.url })}
+                onClear={() => setSection("commerce", { pdp_partpay_image: "" })}
+              />
+              <FieldSelect
+                label={t("pdp_gallery_thumbs_layout")}
+                value={String(commerce.pdp_gallery_thumbs_layout ?? "side")}
+                options={[
+                  { value: "side", label: t("pdp_thumbs_side") },
+                  { value: "bottom", label: t("pdp_thumbs_bottom") },
+                ]}
+                onChange={(v) => setSection("commerce", { pdp_gallery_thumbs_layout: v as "side" | "bottom" })}
+              />
+              <FieldNumber
+                label={t("pdp_description_limit")}
+                value={Number(commerce.pdp_description_limit ?? 0)}
+                onChange={(v) => setSection("commerce", { pdp_description_limit: v })}
+              />
+              <FieldSwitch
+                label={t("pdp_price_chart")}
+                checked={Boolean(commerce.pdp_price_chart)}
+                onChange={(v) => setSection("commerce", { pdp_price_chart: v })}
+              />
+              <FieldSwitch
+                label={t("pdp_sold_out_related")}
+                checked={Boolean(commerce.pdp_sold_out_related)}
+                onChange={(v) => setSection("commerce", { pdp_sold_out_related: v })}
+              />
+              <FieldSwitch
+                label={t("pdp_upsell_carousel")}
+                checked={Boolean(commerce.pdp_upsell_carousel)}
+                onChange={(v) => setSection("commerce", { pdp_upsell_carousel: v })}
+              />
+              <FieldSwitch
+                label={t("pdp_marketing_busy")}
+                checked={Boolean(commerce.pdp_marketing_busy)}
+                onChange={(v) => setSection("commerce", { pdp_marketing_busy: v })}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t("offers_section")}</CardTitle>
+              <CardDescription>{t("offers_section_desc")}</CardDescription>
+            </CardHeader>
+            <CardContent className="grid max-w-xl gap-3 pt-0">
+              <MediaPickerField
+                label={t("offers_banner_image")}
+                imageUrl={String(commerce.offers_banner_image ?? "")}
+                onPick={(item) => setSection("commerce", { offers_banner_image: item.url })}
+                onClear={() => setSection("commerce", { offers_banner_image: "" })}
+              />
+              <MediaPickerField
+                label={t("offers_banner_mobile")}
+                imageUrl={String(commerce.offers_banner_mobile ?? "")}
+                onPick={(item) => setSection("commerce", { offers_banner_mobile: item.url })}
+                onClear={() => setSection("commerce", { offers_banner_mobile: "" })}
+              />
+              <FieldText
+                label={t("offers_banner_href")}
+                value={String(commerce.offers_banner_href ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("commerce", { offers_banner_href: v })}
+              />
+              <FieldText
+                label={t("offers_timer_end")}
+                value={String(commerce.offers_timer_end ?? "")}
+                dir="ltr"
+                onChange={(v) => setSection("commerce", { offers_timer_end: v })}
+              />
+              <p className="text-muted-foreground -mt-2 text-xs">{t("offers_timer_hint")}</p>
             </CardContent>
           </Card>
         </TabsContent>

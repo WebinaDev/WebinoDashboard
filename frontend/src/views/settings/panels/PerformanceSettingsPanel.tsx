@@ -597,7 +597,7 @@ export function PerformanceSettingsPanel() {
               <SettingSwitch id="cdn-hint" label={t("cdn_cache_hint")} hint={t("cdn_cache_hint_help")} checked={Boolean(draft.cdn_cache_hint)} onCheckedChange={(v) => patch("cdn_cache_hint", v)} />
               <div className="grid max-w-md gap-2">
                 <Label>{t("cdn_cache_control")}</Label>
-                <Input dir="ltr" value={String(draft.cdn_cache_control ?? "")} onChange={(e) => patch("cdn_cache_control", e.target.value)} placeholder="public, max-age=3600" />
+                <Input dir="ltr" value={String(draft.cdn_cache_control ?? "")} onChange={(e) => patch("cdn_cache_control", e.target.value)} placeholder={t("cdn_cache_control_placeholder")} />
               </div>
               <div className="grid max-w-md gap-2">
                 <Label>{t("surrogate_control")}</Label>

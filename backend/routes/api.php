@@ -62,6 +62,7 @@ use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\OrderDocumentController;
 use App\Http\Controllers\Api\V1\OtpAuthController;
+use App\Http\Controllers\Api\V1\PackageController;
 use App\Http\Controllers\Api\V1\PaymentCallbackController;
 use App\Http\Controllers\Api\V1\PaymentFormBridgeController;
 use App\Http\Controllers\Api\V1\PaymentGatewaySettingsController;
@@ -389,6 +390,13 @@ Route::prefix('v1')->group(function () {
             Route::post('/compare/products/{productId}', [ProductCompareController::class, 'add'])->whereNumber('productId')->middleware('throttle:public-writes');
             Route::delete('/compare/products/{productId}', [ProductCompareController::class, 'remove'])->whereNumber('productId')->middleware('throttle:public-writes');
             Route::get('/product-stories', [ProductStoryController::class, 'publicIndex']);
+            Route::post('/product-stories/{story}/like', [ProductStoryController::class, 'publicLike'])->whereNumber('story')->middleware('throttle:public-writes');
+            Route::get('/product-stories/{story}/comments', [ProductStoryController::class, 'publicComments'])->whereNumber('story');
+            Route::post('/product-stories/{story}/comments', [ProductStoryController::class, 'publicComment'])->whereNumber('story')->middleware('throttle:public-writes');
+            Route::get('/packages', [PackageController::class, 'publicIndex']);
+            Route::post('/packages/quote', [PackageController::class, 'publicQuote'])->middleware('throttle:60,1');
+            Route::post('/packages/cart-prepare', [PackageController::class, 'publicPrepareCart'])->middleware('throttle:30,1');
+            Route::get('/packages/{package}', [PackageController::class, 'publicShow'])->whereNumber('package');
             Route::get('/polls/{poll}', [PollController::class, 'publicShow'])->whereNumber('poll');
             Route::post('/polls/{poll}/vote', [PollController::class, 'publicVote'])->whereNumber('poll')->middleware('throttle:public-writes');
             Route::get('/wishlist/{token}', [PublicWishlistController::class, 'show']);
@@ -473,6 +481,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware('module:cart')->group(function () {
             Route::get('/cart', [CartController::class, 'show']);
             Route::post('/cart/items', [CartController::class, 'addItem']);
+            Route::post('/cart/packages/{package}', [CartController::class, 'addPackage'])->whereNumber('package')->middleware('throttle:30,1');
             Route::put('/cart/purchase-type', [CartController::class, 'setPurchaseType']);
             Route::put('/cart/items/{product}', [CartController::class, 'setQuantity']);
             Route::delete('/cart/items/{product}', [CartController::class, 'removeItem']);
@@ -602,6 +611,11 @@ Route::prefix('v1')->group(function () {
                 Route::patch('/shop/product-stories/{story}', [ProductStoryController::class, 'adminUpdate'])->whereNumber('story');
                 Route::delete('/shop/product-stories/{story}', [ProductStoryController::class, 'adminDestroy'])->whereNumber('story');
                 Route::post('/shop/product-stories/upload', [ProductStoryController::class, 'adminUploadMedia']);
+                Route::get('/shop/packages', [PackageController::class, 'adminIndex']);
+                Route::post('/shop/packages', [PackageController::class, 'adminStore']);
+                Route::get('/shop/packages/{package}', [PackageController::class, 'adminShow'])->whereNumber('package');
+                Route::patch('/shop/packages/{package}', [PackageController::class, 'adminUpdate'])->whereNumber('package');
+                Route::delete('/shop/packages/{package}', [PackageController::class, 'adminDestroy'])->whereNumber('package');
                 Route::get('/shop/polls', [PollController::class, 'adminIndex']);
                 Route::post('/shop/polls', [PollController::class, 'adminStore']);
                 Route::patch('/shop/polls/{poll}', [PollController::class, 'adminUpdate'])->whereNumber('poll');

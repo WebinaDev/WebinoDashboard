@@ -19,7 +19,7 @@ import { deleteNavMenu, fetchNavMenus, NAV_MENUS_KEY, navItemsFromCategories, sa
 
 type Draft = Partial<NavMenu> & { name: string }
 
-export default function MenusPageClient({ route: _route }: { route: ResolvedAdminRoute }) {
+export default function MenusPageClient({ route: _route }: { route?: ResolvedAdminRoute } = {}) {
   const qc = useQueryClient()
   const { confirm, dialog } = useConfirm()
   const list = useQuery({ queryKey: NAV_MENUS_KEY, queryFn: fetchNavMenus })

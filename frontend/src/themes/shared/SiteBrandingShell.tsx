@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils"
 import { siteFontClass, storefrontStyleCss } from "./branding"
 import { SiteBrandingProvider } from "./site-branding-context"
 import { storefrontShellClass } from "./storefront-skin"
-import { ClassicMobileBottomMenu } from "@/themes/ecommerce-classic/components/ClassicMobileBottomMenu"
+import { ClassicMobileBottomMenu } from "@/themes/ecommerce-classic/components/classic-mobile-bottom-menu"
+import { ClassicMobileBottomMenu as ShopClassicMobileBottomMenu } from "@/themes/shop-classic/components/header/classic-mobile-bottom-menu"
 import { VividMotion } from "@/themes/ecommerce-vivid/motion"
 
 type Props = {
@@ -26,6 +27,7 @@ export function storefrontColorScheme(branding: SiteBranding): "light" | "dark" 
 export function SiteBrandingShell({ branding, children, themeSlug }: Props) {
   const styleCss = storefrontStyleCss(branding, themeSlug)
   const isClassic = themeSlug === "ecommerce-classic"
+  const isShopClassic = themeSlug === "shop-classic"
   const scheme = storefrontColorScheme(branding)
   return (
     <SiteBrandingProvider branding={branding}>
@@ -45,6 +47,7 @@ export function SiteBrandingShell({ branding, children, themeSlug }: Props) {
         {children}
         {themeSlug === "ecommerce-vivid" ? <VividMotion /> : null}
         {isClassic ? <ClassicMobileBottomMenu /> : null}
+        {isShopClassic ? <ShopClassicMobileBottomMenu /> : null}
       </div>
     </SiteBrandingProvider>
   )

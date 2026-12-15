@@ -124,7 +124,7 @@ export function StyleFields({ style, onChange, device, layout = false }: { style
           ) : null}
           {style.display === "grid" ? (
             <>
-              <TextIn label={t("layout_grid_columns")} value={style.gridColumns} placeholder="3 / 2fr 1fr" onChange={(gridColumns) => onChange({ gridColumns })} />
+              <TextIn label={t("layout_grid_columns")} value={style.gridColumns} placeholder={t("style_examples.grid_columns")} onChange={(gridColumns) => onChange({ gridColumns })} />
               <TextIn label={t("layout_grid_rows")} value={style.gridRows} placeholder="auto" onChange={(gridRows) => onChange({ gridRows })} />
             </>
           ) : null}
@@ -145,19 +145,19 @@ export function StyleFields({ style, onChange, device, layout = false }: { style
         <TextIn label={t("line_height")} value={style.lineHeight} placeholder="1.7" onChange={(lineHeight) => onChange({ lineHeight })} />
         <TextIn label={t("letter_spacing")} value={style.letterSpacing} placeholder="0px" suggest="size" onChange={(letterSpacing) => onChange({ letterSpacing })} />
         <SelectIn label={t("text_align")} value={style.textAlign} options={[{ value: "", label: "—" }, { value: "start", label: t("align_start") }, { value: "center", label: t("align_center") }, { value: "end", label: t("align_end") }]} onChange={(v) => onChange({ textAlign: (v || undefined) as StyleProps["textAlign"] })} />
-        <TextIn label={t("font_family")} value={style.fontFamily} placeholder="Vazirmatn, sans-serif" suggest="font" onChange={(fontFamily) => onChange({ fontFamily })} />
+        <TextIn label={t("font_family")} value={style.fontFamily} placeholder={t("style_examples.font_family")} suggest="font" onChange={(fontFamily) => onChange({ fontFamily })} />
         <div className="grid grid-cols-2 gap-1">
           <TextIn label={t("fluid_min")} value={style.fluidFont?.min} placeholder="1rem" onChange={(min) => onChange({ fluidFont: { ...style.fluidFont, min } })} />
           <TextIn label={t("fluid_max")} value={style.fluidFont?.max} placeholder="2.5rem" onChange={(max) => onChange({ fluidFont: { ...style.fluidFont, max } })} />
         </div>
-        <TextIn label={t("text_shadow")} value={style.textShadow} placeholder="0 2px 4px rgba(0,0,0,.3)" onChange={(textShadow) => onChange({ textShadow })} />
+        <TextIn label={t("text_shadow")} value={style.textShadow} placeholder={t("style_examples.text_shadow")} onChange={(textShadow) => onChange({ textShadow })} />
         <SelectIn label={t("text_transform")} value={style.textTransform} options={[{ value: "", label: "—" }, { value: "uppercase", label: "ABC" }, { value: "lowercase", label: "abc" }, { value: "capitalize", label: "Abc" }]} onChange={(v) => onChange({ textTransform: (v || undefined) as StyleProps["textTransform"] })} />
       </Group>
       <Group title={t("style_background")}>
         <TokenColor label={t("background")} value={style.background} onChange={(background) => onChange({ background })} />
         <TextIn label={t("background_image")} value={style.backgroundImage} placeholder="https://…" onChange={(backgroundImage) => onChange({ backgroundImage })} />
         <GradientBuilder value={style.gradient} onChange={(gradient) => onChange({ gradient })} />
-        <TextIn label={t("gradient")} value={style.gradient} placeholder="linear-gradient(135deg,#E16BA6,#0C2D63)" onChange={(gradient) => onChange({ gradient })} />
+        <TextIn label={t("gradient")} value={style.gradient} placeholder={t("style_examples.gradient")} onChange={(gradient) => onChange({ gradient })} />
         <TextIn label={t("opacity")} value={style.opacity} placeholder="1" onChange={(opacity) => onChange({ opacity })} />
       </Group>
       <Group title={t("style_position")}>
@@ -179,11 +179,11 @@ export function StyleFields({ style, onChange, device, layout = false }: { style
         <TextIn label={t("object_position")} value={style.objectPosition} placeholder="center" onChange={(objectPosition) => onChange({ objectPosition })} />
       </Group>
       <Group title={t("style_effects")}>
-        <TextIn label={t("transform")} value={style.transform} placeholder="rotate(-3deg) scale(1.02)" onChange={(transform) => onChange({ transform })} />
-        <TextIn label={t("filter")} value={style.filter} placeholder="blur(2px) grayscale(1)" onChange={(filter) => onChange({ filter })} />
-        <TextIn label={t("backdrop_filter")} value={style.backdropFilter} placeholder="blur(8px)" onChange={(backdropFilter) => onChange({ backdropFilter })} />
+        <TextIn label={t("transform")} value={style.transform} placeholder={t("style_examples.transform")} onChange={(transform) => onChange({ transform })} />
+        <TextIn label={t("filter")} value={style.filter} placeholder={t("style_examples.filter")} onChange={(filter) => onChange({ filter })} />
+        <TextIn label={t("backdrop_filter")} value={style.backdropFilter} placeholder={t("style_examples.backdrop_filter")} onChange={(backdropFilter) => onChange({ backdropFilter })} />
         <SelectIn label={t("blend_mode")} value={style.mixBlendMode} options={opt(["normal", "multiply", "screen", "overlay", "darken", "lighten", "difference", "luminosity"])} onChange={(v) => onChange({ mixBlendMode: (v || undefined) as StyleProps["mixBlendMode"] })} />
-        <TextIn label={t("clip_path")} value={style.clipPath} placeholder="polygon(0 0,100% 0,100% 85%,0 100%)" onChange={(clipPath) => onChange({ clipPath })} />
+        <TextIn label={t("clip_path")} value={style.clipPath} placeholder={t("style_examples.clip_path")} onChange={(clipPath) => onChange({ clipPath })} />
       </Group>
       <Group title={t("style_spacing")}>
         <Edges label={t("padding")} value={style.padding} onChange={(padding) => onChange({ padding })} />
@@ -208,7 +208,7 @@ export function StyleFields({ style, onChange, device, layout = false }: { style
         <TokenColor label={t("hover_background")} value={style.hover?.background} onChange={(background) => onChange({ hover: { ...style.hover, background } })} />
         <TokenColor label={t("hover_border")} value={style.hover?.borderColor} onChange={(borderColor) => onChange({ hover: { ...style.hover, borderColor } })} />
         <SelectIn label={t("shadow")} value={style.hover?.boxShadow} options={SHADOWS} onChange={(boxShadow) => onChange({ hover: { ...style.hover, boxShadow } })} />
-        <TextIn label={t("hover_transform")} value={style.hover?.transform} placeholder="translateY(-4px)" onChange={(transform) => onChange({ hover: { ...style.hover, transform } })} />
+        <TextIn label={t("hover_transform")} value={style.hover?.transform} placeholder={t("style_examples.hover_transform")} onChange={(transform) => onChange({ hover: { ...style.hover, transform } })} />
         <TextIn label={t("hover_transition")} value={style.hover?.transition} placeholder="300ms" onChange={(transition) => onChange({ hover: { ...style.hover, transition } })} />
       </Group>
       <label className="flex items-center justify-between">{t("hidden")}<input type="checkbox" checked={style.hidden === true} onChange={(event) => onChange({ hidden: event.target.checked })} /></label>

@@ -9,7 +9,6 @@ use App\Models\ResumeProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
-use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class SiteTypeDemoSeederTest extends TestCase
@@ -28,7 +27,7 @@ class SiteTypeDemoSeederTest extends TestCase
         app(TenantActivationService::class)->applySiteType($tenant, 'ecommerce');
         $tenant->refresh();
 
-        $this->assertSame('ecommerce-starter', $tenant->active_theme_slug);
+        $this->assertSame('shop-classic', $tenant->active_theme_slug);
         $this->assertGreaterThanOrEqual(3, Product::query()->where('tenant_id', $tenant->id)->count());
         $this->assertDatabaseHas('products', [
             'tenant_id' => $tenant->id,
@@ -104,14 +103,25 @@ class SiteTypeDemoSeederTest extends TestCase
             'business_type_slug' => 'ecommerce',
             'active_theme_slug' => 'ecommerce-starter',
         ]);
-        $user = User::query()->create([
+        // `role` and `tenant_id` are deliberately NOT in User::$fillable (sensitive
+        // fields must be forced), so `User::query()->create([... 'role' => 'admin'])`
+        // silently drops them: the user ends up with a null role, EnsureStaffRole
+        // rejects the request as STAFF_ONLY, and the test fails for a reason that has
+        // nothing to do with themes. Use the factory, which is what every other suite
+        // here does.
+        $user = User::factory()->create([
             'name' => 'Admin',
             'email' => 'admin-themes@example.com',
             'password' => Hash::make('password'),
             'tenant_id' => $tenant->id,
             'role' => 'admin',
         ]);
-        Sanctum::actingAs($user);
+        // The API's only guard is `web`; Sanctum is not registered as a guard in
+        // config/auth.php, so Sanctum::actingAs() leaves $request->user() null and the
+        // staff middleware answers 403 STAFF_ONLY before the controller is reached.
+        // Every other suite in this repo authenticates with the sanctum *ability*
+        // through actingAs(); do the same here.
+        $this->actingAs($user, 'sanctum');
 
         $this->postJson('/api/v1/themes/ecommerce-classic/default', ['activate' => true])
             ->assertOk()

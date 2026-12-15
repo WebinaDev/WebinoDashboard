@@ -51,7 +51,7 @@ export function ConditionsFields({ value, onChange }: { value: DisplayConditions
         </div>
       </fieldset>
       <label className="grid gap-1"><span>{t("cond_hours")}</span><input className="h-9 rounded-md border px-2" dir="ltr" placeholder="9-18" value={value.hours ?? ""} onChange={(event) => set({ hours: event.target.value })} /></label>
-      <label className="grid gap-1"><span>{t("cond_param")}</span><input className="h-9 rounded-md border px-2" dir="ltr" placeholder="utm_source=instagram" value={value.param ?? ""} onChange={(event) => set({ param: event.target.value })} /></label>
+      <label className="grid gap-1"><span>{t("cond_param")}</span><input className="h-9 rounded-md border px-2" dir="ltr" placeholder={t("cond_param_placeholder")} value={value.param ?? ""} onChange={(event) => set({ param: event.target.value })} /></label>
     </div>
   )
 }

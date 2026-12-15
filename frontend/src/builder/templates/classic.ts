@@ -124,7 +124,7 @@ export function storeProductDocument(): BuilderDocument {
     sec("sec_reviews", [col("col_reviews", 12, [w("w_reviews", "product-reviews")])]),
     sec("sec_questions", [col("col_questions", 12, [w("w_questions", "product-questions")])]),
     sec("sec_related", [col("col_related", 12, [w("w_related", "product-grid", { title: "پیشنهادهای همراه", limit: 4, source: "related" })])]),
-    sec("sec_package", [col("col_package", 12, [w("w_package", "package-block", { title: "پکیج مکمل", text: "محصولات مرتبط با قیمت مناسب‌تر" })])]),
+    sec("sec_package", [col("col_package", 12, [w("w_package", "package-block", { title: "پکیج مکمل", text: "" })])]),
     sec("sec_most", [col("col_most", 12, [w("w_most", "most-viewed", { title: "پربازدیدترین‌ها", limit: 3 })])]),
   ])
 }

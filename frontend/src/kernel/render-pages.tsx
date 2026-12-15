@@ -6,6 +6,8 @@ import { AdminPageSkeleton } from "@/kernel/components/AdminPageSkeleton"
 import { SitePageSkeleton } from "@/kernel/components/SitePageSkeleton"
 import { isPortalPath } from "@/kernel/portal"
 import { loadAdminPage, loadSitePage } from "@/kernel/theme-loader"
+import { ABOUT_SLUGS, BRAND_SLUGS, CONTACT_SLUGS, FAQ_SLUGS } from "@/kernel/native-page-slugs"
+import { activeThemeSlug } from "@/builder/public-document"
 import { resolveAdminRoute, resolveHomeRoute, resolveSiteRoute } from "@/kernel/route-resolver"
 import { getPublicActivations } from "@/kernel/server-data"
 import { fetchPublicItem } from "@/kernel/public-content"
@@ -14,24 +16,36 @@ import type { ResolvedSiteRoute } from "@/kernel/types"
 const RESERVED_SITE_SEGMENTS = new Set(["admin", "dashboard", "login", "setup"])
 
 /**
- * Slugs the CMS renders with a native template even without a stored page
- * (contact form, FAQ sheet). They must not be gated as missing.
- */
-const NATIVE_FALLBACK_SLUGS = new Set([
-  "contact", "contact-us", "تماس-با-ما", "ارتباط-با-ما",
-  "faq", "faqs", "سوالات-متداول", "پرسش-های-متداول",
-])
-
-/**
  * A missing CMS page or blog post used to render its "not found" shell with a 200
  * status, because the check ran inside the Suspense boundary after the response had
  * already started streaming. Gate here so crawlers get a real 404.
  */
+/**
+ * Whether the CMS page component renders a native template for this slug with no
+ * stored page — the same branches `modules/cms/site/pages-page.tsx` takes. Contact
+ * renders on every theme; FAQ/about/brand identity only on «کلاسیک», and only then
+ * may the gate let the slug through. A slug whose template is not available must
+ * still 404 here (inside Suspense would be a 200 shell).
+ */
+async function rendersNativeTemplate(slug: string): Promise<boolean> {
+  // Persian slugs arrive percent-encoded; the templates match on the decoded text.
+  let decoded = slug
+  try {
+    decoded = decodeURIComponent(slug)
+  } catch {
+    /* keep the raw slug */
+  }
+  const key = decoded.toLowerCase()
+  if (CONTACT_SLUGS.has(key)) return true
+  if (!FAQ_SLUGS.has(key) && !ABOUT_SLUGS.has(key) && !BRAND_SLUGS.has(key)) return false
+  return (await activeThemeSlug().catch(() => null)) === "shop-classic"
+}
+
 async function assertContentExists(route: ResolvedSiteRoute): Promise<void> {
   const slug = route.params?.slug
   if (!slug) return
   if (route.moduleSlug === "cms" && !route.page) {
-    if (NATIVE_FALLBACK_SLUGS.has(slug.toLowerCase())) return
+    if (await rendersNativeTemplate(slug)) return
     const page = await fetchPublicItem(`/api/v1/public/pages/${encodeURIComponent(slug)}`)
     if (!page) notFound()
     return

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ProductStory extends Model
 {
@@ -19,6 +20,8 @@ class ProductStory extends Model
         'is_active',
         'starts_at',
         'ends_at',
+        'like_count',
+        'comment_count',
     ];
 
     protected function casts(): array
@@ -26,6 +29,8 @@ class ProductStory extends Model
         return [
             'slides' => 'array',
             'sort_order' => 'integer',
+            'like_count' => 'integer',
+            'comment_count' => 'integer',
             'is_active' => 'boolean',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
@@ -35,5 +40,15 @@ class ProductStory extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function likes(): HasMany
+    {
+        return $this->hasMany(ProductStoryLike::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(ProductStoryComment::class);
     }
 }

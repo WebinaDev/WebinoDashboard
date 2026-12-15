@@ -294,6 +294,12 @@ export const SETTINGS_UNITS: SettingsUnitDef[] = [
         route: "/dashboard/settings/shop/stories",
       },
       {
+        id: "packages",
+        titleFa: "پکیج‌ها",
+        titleEn: "Packages",
+        route: "/dashboard/settings/shop/packages",
+      },
+      {
         id: "maps",
         titleFa: "نقشه",
         titleEn: "Map",

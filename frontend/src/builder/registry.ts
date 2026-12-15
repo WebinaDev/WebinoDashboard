@@ -10,6 +10,7 @@ import { COMMERCE_PLUGIN } from "./registry-commerce"
 import { ACADEMY_WIDGETS } from "./registry-academy"
 import { CAFE_WIDGETS } from "./registry-cafe"
 import { CONTENT_WIDGETS, FORM_WIDGET, GAP_WIDGETS } from "./registry-content"
+import { applyClassicDesignFields } from "./classic-design"
 import { GLASS_TONE_FIELDS, STORE_TONE_FIELDS } from "./registry-glass"
 import { BUTTON_DOODLE_FIELDS, BUTTON_DOODLE_TONE, IMAGE_BLOB_FIELDS } from "./doodle-registry"
 import { POETRY_WIDGETS } from "./registry-poetry"
@@ -253,6 +254,9 @@ const CORE_WIDGETS: WidgetDef[] = [
         { value: "3/4", label: "عمودی" },
       ] },
       { kind: "number", key: "radius", label: "گردی گوشه", min: 0, max: 40 },
+      // Reference banner grid: each item spans its own column count (col-xl-8 / col-xl-4 …).
+      { kind: "text", key: "spans", label: "پهنای هر بنر روی ۱۲ ستون (مثلاً 8,4 — خالی = مساوی)" },
+      { kind: "switch", key: "fullBleedMobile", label: "تمام‌عرض در موبایل" },
     ],
     create: () => node("banner-grid", { items: "", columns: 2, ratio: "16/7", radius: 16 }),
   },
@@ -782,6 +786,8 @@ const registry = createWidgetRegistry<WidgetDef>(CORE_WIDGETS, (type, plugin) =>
 registry.register(COMMERCE_PLUGIN)
 
 applyChromeExtras(registry.list())
+// P13 — every «کلاسیک» widget exposes typography/colour/geometry in the design panel.
+applyClassicDesignFields(registry.list())
 applyNavMenuFields(registry.list())
 export const WIDGETS: WidgetDef[] = registry.list()
 

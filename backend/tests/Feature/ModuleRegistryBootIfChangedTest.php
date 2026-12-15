@@ -37,10 +37,14 @@ class ModuleRegistryBootIfChangedTest extends TestCase
     public function test_syncs_once_then_skips_until_fingerprint_changes(): void
     {
         $registry = app(ModuleRegistry::class);
-        Cache::forget(ModuleRegistry::FINGERPRINT_KEY);
+        // The fingerprint is stored under a key scoped to the database it describes,
+        // so a shared cache cannot tell one database it was already synced. Read it
+        // through the accessor rather than the constant.
+        $key = $registry->fingerprintKey();
+        Cache::forget($key);
 
         $registry->bootIfChanged();
-        $this->assertSame($registry->catalogFingerprint(), Cache::get(ModuleRegistry::FINGERPRINT_KEY));
+        $this->assertSame($registry->catalogFingerprint(), Cache::get($key));
         $this->assertGreaterThan(0, DB::table('submodules')->count());
 
         DB::enableQueryLog();
@@ -48,10 +52,10 @@ class ModuleRegistryBootIfChangedTest extends TestCase
         $registry->bootIfChanged();
         $this->assertCount(0, DB::getQueryLog(), 'unchanged catalog must not hit the DB');
 
-        Cache::put(ModuleRegistry::FINGERPRINT_KEY, 'stale');
+        Cache::put($key, 'stale');
         DB::flushQueryLog();
         $registry->bootIfChanged();
         $this->assertNotEmpty(DB::getQueryLog());
-        $this->assertSame($registry->catalogFingerprint(), Cache::get(ModuleRegistry::FINGERPRINT_KEY));
+        $this->assertSame($registry->catalogFingerprint(), Cache::get($key));
     }
 }

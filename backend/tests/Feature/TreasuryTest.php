@@ -29,7 +29,7 @@ class TreasuryTest extends TestCase
         $this->tenant = $this->createTenant(['domain' => 'treasury.test', 'slug' => 'tr']);
     }
 
-    private function post(string $date, string $code, float $debit, float $credit): void
+    private function postLine(string $date, string $code, float $debit, float $credit): void
     {
         $entryId = (int) DB::table('acc_journal_entries')->insertGetId([
             'tenant_id' => $this->tenant->id,
@@ -75,8 +75,8 @@ class TreasuryTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->post(now()->toDateString(), '1102', 5_000_000, 0);
-        $this->post(now()->toDateString(), '1102', 0, 1_500_000);
+        $this->postLine(now()->toDateString(), '1102', 5_000_000, 0);
+        $this->postLine(now()->toDateString(), '1102', 0, 1_500_000);
 
         $accounts = app(Treasury::class)->accounts((int) $this->tenant->id);
 
@@ -90,9 +90,9 @@ class TreasuryTest extends TestCase
         $from = now()->startOfMonth();
         $to = now()->endOfMonth();
 
-        $this->post(now()->subMonths(3)->toDateString(), '1102', 10_000_000, 0);
-        $this->post(now()->startOfMonth()->addDays(2)->toDateString(), '1102', 2_000_000, 0);
-        $this->post(now()->startOfMonth()->addDays(3)->toDateString(), '1102', 0, 500_000);
+        $this->postLine(now()->subMonths(3)->toDateString(), '1102', 10_000_000, 0);
+        $this->postLine(now()->startOfMonth()->addDays(2)->toDateString(), '1102', 2_000_000, 0);
+        $this->postLine(now()->startOfMonth()->addDays(3)->toDateString(), '1102', 0, 500_000);
 
         $flow = app(Treasury::class)->cashFlow((int) $this->tenant->id, $from, $to);
 
