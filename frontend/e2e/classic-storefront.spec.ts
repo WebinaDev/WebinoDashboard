@@ -1287,6 +1287,18 @@ test.describe("classic storefront — public shop", () => {
 
     }
 
+    // A fresh E2E database has no theme templates yet; create a disposable header
+    // template so the list renders its real editable priority/condition controls.
+    const templateResponse = await page.request.post(`${baseURL}/api/v1/theme-builder/templates`, {
+      headers: {
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Origin: new URL(baseURL).origin,
+      },
+      data: { kind: "header", title: `E2E theme ${Date.now()}` },
+    })
+    expect(templateResponse.status(), `could not provision the theme editor fixture: ${await templateResponse.text()}`).toBe(201)
+
     // The theme editor is a real, registered settings panel. (Note: there is no
     // `/dashboard/builder/home` route — builder documents are addressed by numeric
     // id — so the old assertion was checking a 404.)

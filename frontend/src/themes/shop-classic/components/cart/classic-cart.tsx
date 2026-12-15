@@ -109,7 +109,7 @@ export function ClassicCartPage() {
     const next = Math.max(1, Math.min(99, qty))
     setBusy(true)
     if (auth === "auth") {
-      await quietApi(`/api/v1/cart/items/${encodeURIComponent(line.key)}`, { method: "PATCH", json: { quantity: next } }).catch(() => null)
+      await quietApi(`/api/v1/cart/lines/${encodeURIComponent(line.key)}`, { method: "PUT", json: { quantity: next } }).catch(() => null)
       await reload()
     } else {
       setQty(line.key, next)
