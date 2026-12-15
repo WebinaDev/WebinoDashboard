@@ -158,7 +158,10 @@ export function ClassicCart() {
     product_variant_id: line.variantId ?? null,
     quantity: line.qty,
   })), [local])
-  const guestPackageQuote = usePublicPackageQuote(guestQuoteItems, auth === "guest")
+  // The quote is public and independent of session state. Start it while the cart
+  // session is still resolving so a slow authenticated-cart probe cannot delay a
+  // guest's package discount; discard it if the server cart proves authenticated.
+  const guestPackageQuote = usePublicPackageQuote(guestQuoteItems, auth !== "auth")
   // Guests go straight to checkout when the store allows guest orders; otherwise via login.
   const checkoutHref = auth === "auth" || guestAllowed ? "/checkout" : `/login?next=${encodeURIComponent("/checkout")}`
 

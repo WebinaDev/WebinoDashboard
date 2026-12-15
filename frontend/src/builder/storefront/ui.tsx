@@ -648,7 +648,9 @@ function DefaultStorefrontCart() {
     product_variant_id: line.variantId ?? null,
     quantity: line.qty,
   })), [local])
-  const guestPackageQuote = usePublicPackageQuote(guestQuoteItems, auth === "guest")
+  // Quote while session detection is pending; the public quote does not require auth.
+  // If the server cart resolves to an authenticated session, the hook is disabled.
+  const guestPackageQuote = usePublicPackageQuote(guestQuoteItems, auth !== "auth")
 
   if (auth === "loading") {
     return <div className="sf-card p-8 text-center text-sm text-muted-foreground">{t("loading")}</div>

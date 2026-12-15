@@ -104,7 +104,7 @@ export default function ResumeThemePageClient({
         <h2 className="font-semibold sm:col-span-2 lg:col-span-3">نمایش و زبان</h2>
         <div className="space-y-1.5"><Label>زبان پیش‌فرض سایت</Label>
           <select className={selectCls} value={siteLang} onChange={(e) => setSiteLang(e.target.value)}>
-            <option value="fa">فارسی (راست‌به‌چپ، تقویم جلالی)</option><option value="en">English (LTR, Gregorian)</option>
+            <option value="fa">فارسی (راست‌به‌چپ، تقویم جلالی)</option><option value="en">انگلیسی (چپ‌به‌راست، میلادی)</option>
           </select>
         </div>
         <div className="space-y-1.5"><Label>حالت رنگ</Label>

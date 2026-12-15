@@ -168,10 +168,38 @@ test.describe("classic storefront — public shop", () => {
     expect(localLines.every((line) => line.qty === 1)).toBe(true)
     expect(localLines.some((line) => line.variantId === bundle!.items.find((item) => item.product_variant_id)?.product_variant_id)).toBe(true)
 
+    const quoteResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === "/api/v1/public/packages/quote" && response.request().method() === "POST"
+    }, { timeout: 30_000 })
     await page.goto(`${baseURL}/cart`, { waitUntil: "domcontentloaded" })
+    const quoteResponse = await quoteResponsePromise
+    expect(quoteResponse.status(), "the guest cart's package quote request failed").toBe(200)
+    const quotePayload = await quoteResponse.json() as {
+      data?: { package_discount_minor?: number }
+      package_discount_minor?: number
+    }
+    const quoteData = quotePayload.data ?? quotePayload
+    expect(Number(quoteData.package_discount_minor), "the guest cart API quote did not include a package discount").toBeGreaterThan(0)
+
     const packageDiscountRow = page.locator(".sfc-summary__row--discount").filter({ hasText: "تخفیف پکیج" })
-    await expect(packageDiscountRow, "the guest cart did not show its server-quoted package discount").toBeVisible({ timeout: 15_000 })
-    expect(amountOf(await packageDiscountRow.innerText())).toBeGreaterThan(0)
+    await expect(packageDiscountRow, "the guest cart did not show its server-quoted package discount").toBeVisible({ timeout: 30_000 })
+    const oneSetDiscount = amountOf(await packageDiscountRow.innerText())
+    expect(oneSetDiscount).toBeGreaterThan(0)
+
+    // A guest can change quantities in the same cart UI; the package quote must
+    // follow the completed sets rather than keep the package-card's stale amount.
+    const guestLines = page.locator(".sfc-cart-line")
+    await expect(guestLines).toHaveCount(2)
+    for (let index = 0; index < 2; index += 1) {
+      const line = guestLines.nth(index)
+      await line.getByRole("button", { name: "افزایش" }).click()
+      await expect.poll(async () => amountOf(await line.locator(".sfc-stepper__value").innerText())).toBe(2)
+    }
+    await expect.poll(async () => amountOf(await packageDiscountRow.innerText()), {
+      message: "the guest package quote did not double when the cart quantity completed a second set",
+      timeout: 15_000,
+    }).toBe(oneSetDiscount * 2)
     expectNoBrowserProblems(problems)
   })
 
@@ -180,6 +208,8 @@ test.describe("classic storefront — public shop", () => {
       product_id: number
       product_variant_id?: number | null
       qty: number
+      name: string
+      price_minor?: number
     }
     type ApiPackage = {
       id: number
@@ -202,8 +232,9 @@ test.describe("classic storefront — public shop", () => {
     }))
     const guestQuote = await page.request.post(`${baseURL}/api/v1/public/packages/quote`, { data: { items: guestItems } })
     expect(guestQuote.status(), "a guest could not quote a complete package").toBe(200)
-    const quotePayload = await guestQuote.json() as { data?: { package_discount_minor?: number } }
+    const quotePayload = await guestQuote.json() as { data?: { package_discount_minor?: number; subtotal_minor?: number } }
     expect(Number(quotePayload.data?.package_discount_minor), "the API did not calculate the package discount").toBeGreaterThan(0)
+    expect(Number(quotePayload.data?.subtotal_minor), "the guest quote did not return its server-priced subtotal").toBeGreaterThan(0)
 
     const prepared = await page.request.post(`${baseURL}/api/v1/public/packages/cart-prepare`, {
       data: { package_id: bundle!.id, cart_items: [] },
@@ -225,6 +256,17 @@ test.describe("classic storefront — public shop", () => {
       sameSite: "Lax",
     }])
     const headers = { Accept: "application/json", "X-Requested-With": "XMLHttpRequest", Origin: origin }
+    const gateResponse = await page.request.get(`${baseURL}/api/v1/auth/gate`, { headers })
+    expect(gateResponse.status(), "the admin session could not pass the password-change gate").toBe(200)
+    const gatePayload = await gateResponse.json() as {
+      data?: { authenticated?: boolean; password_must_change?: boolean }
+      authenticated?: boolean
+      password_must_change?: boolean
+    }
+    const gate = gatePayload.data ?? gatePayload
+    expect(gate.authenticated, "the admin cookie did not authenticate the API session").toBe(true)
+    expect(gate.password_must_change, "the API session still requires the seeded admin's password to change").toBe(false)
+
     const userResponse = await page.request.get(`${baseURL}/api/v1/auth/user`, { headers })
     expect(userResponse.status(), "the seeded signed-in user could not authenticate against the API").toBe(200)
     const userPayload = await userResponse.json() as { data?: { id?: number }; id?: number }
@@ -234,8 +276,9 @@ test.describe("classic storefront — public shop", () => {
     // Clear any lines left by an E2E retry so the signed-in quote only represents
     // this package. The test database is disposable; no live cart is touched.
     const cartResponse = await page.request.get(`${baseURL}/api/v1/cart`, { headers })
-    expect(cartResponse.status()).toBe(200)
-    const cartPayload = await cartResponse.json() as { data?: { items?: Array<{ id: number }> } }
+    const cartResponseText = await cartResponse.text()
+    expect(cartResponse.status(), `the authenticated cart endpoint rejected the session: ${cartResponseText}`).toBe(200)
+    const cartPayload = JSON.parse(cartResponseText) as { data?: { items?: Array<{ id: number }> } }
     for (const line of cartPayload.data?.items ?? []) {
       const removed = await page.request.delete(`${baseURL}/api/v1/cart/lines/${line.id}`, { headers })
       expect(removed.status(), "could not clear a stale E2E cart line").toBe(200)
@@ -294,6 +337,232 @@ test.describe("classic storefront — public shop", () => {
     expect(packageDiscount, "package discount was not calculated separately").toBeGreaterThan(0)
     expect(Number(totals!.discount_minor)).toBe(couponDiscount + memberDiscount + packageDiscount)
     expect(Number(totals!.discount_minor)).toBeLessThanOrEqual(Number(totals!.subtotal_minor))
+
+    // Exercise the signed-in cart as a shopper, not only through its JSON endpoint.
+    // The browser must show the same package discount and recalculate completed sets
+    // when the server cart quantities change.
+    const liveCartResponse = await page.request.get(`${baseURL}/api/v1/cart`, { headers })
+    expect(liveCartResponse.status()).toBe(200)
+    const liveCartPayload = await liveCartResponse.json() as {
+      data?: {
+        items?: Array<{ id: number; quantity: number; product_variant_id?: number | null; product: { id: number; name: string } }>
+        package_discount_minor?: number
+      }
+    }
+    const liveLines = liveCartPayload.data?.items ?? []
+    expect(liveLines).toHaveLength(bundle!.items.length)
+    const oneSetDiscount = Number(liveCartPayload.data?.package_discount_minor)
+    expect(oneSetDiscount).toBeGreaterThan(0)
+
+    await page.goto(`${baseURL}/cart`, { waitUntil: "domcontentloaded" })
+    const cartRows = page.locator(".sfc-cart-line")
+    await expect(cartRows).toHaveCount(bundle!.items.length, { timeout: 15_000 })
+    await expect(page.locator(".sfc-cart__guest")).toHaveCount(0)
+    const packageRow = page.locator(".sfc-summary__row--discount").filter({ hasText: "تخفیف پکیج" })
+    await expect(packageRow, "the signed-in cart did not show its server package discount").toBeVisible()
+    expect(amountOf(await packageRow.innerText())).toBe(oneSetDiscount)
+
+    for (let index = 0; index < bundle!.items.length; index += 1) {
+      const row = cartRows.nth(index)
+      await row.getByRole("button", { name: "افزایش" }).click()
+      await expect.poll(async () => amountOf(await row.locator(".sfc-stepper__value").innerText())).toBe(2)
+    }
+    await expect.poll(async () => amountOf(await packageRow.innerText()), {
+      message: "the signed-in package discount did not follow the second completed set",
+      timeout: 15_000,
+    }).toBe(oneSetDiscount * 2)
+
+    // Apply the coupon through the visible cart form and ensure all three independent
+    // discounts remain visible and bounded by the server-priced subtotal.
+    const couponInput = page.locator(".sfc-coupon input")
+    await expect(couponInput).toBeVisible()
+    await couponInput.fill(couponCode)
+    await page.locator(".sfc-coupon button").click()
+    const couponRow = page.locator(".sfc-summary__row--discount").filter({ hasText: couponCode })
+    const memberRow = page.locator(".sfc-summary__row--discount").filter({ hasText: "عضویت" })
+    await expect(couponRow, "the visible cart did not apply the coupon").toBeVisible()
+    await expect(memberRow, "the visible cart did not show the membership discount").toBeVisible()
+    await expect(packageRow).toBeVisible()
+    const visibleDiscounts = amountOf(await couponRow.innerText()) + amountOf(await memberRow.innerText()) + amountOf(await packageRow.innerText())
+    expect(visibleDiscounts).toBeGreaterThan(0)
+
+    // Change the live catalog price after the bundle entered the cart. A subsequent
+    // quote and order must use this server price, not the old package card/cart copy.
+    const simpleItem = bundle!.items.find((item) => !item.product_variant_id)
+    const variantItem = bundle!.items.find((item) => Number(item.product_variant_id) > 0)
+    expect(simpleItem, "the package fixture needs one simple product for repricing").toBeTruthy()
+    expect(variantItem, "the package fixture needs one selected variant for stock coverage").toBeTruthy()
+    const productResponse = await page.request.get(`${baseURL}/api/v1/products/${simpleItem!.product_id}`, { headers })
+    expect(productResponse.status(), "could not read the disposable catalog product").toBe(200)
+    const productPayload = await productResponse.json() as {
+      data?: { price_minor: number; stock?: number | null; manage_stock?: boolean; stock_status?: string | null; is_available?: boolean; is_sold_out?: boolean }
+    }
+    const originalProduct = productPayload.data
+    expect(originalProduct, "the repricing fixture returned no product").toBeTruthy()
+    const repricedMinor = Number(originalProduct!.price_minor) + 137_000
+    const variantsResponse = await page.request.get(`${baseURL}/api/v1/products/${variantItem!.product_id}/variants`, { headers })
+    expect(variantsResponse.status(), "could not read the package variant inventory").toBe(200)
+    const variantsPayload = await variantsResponse.json() as { data?: Array<{ id: number; stock?: number | null; manage_stock?: boolean; stock_status?: string | null }> }
+    const selectedVariant = variantsPayload.data?.find((row) => row.id === variantItem!.product_variant_id)
+    expect(selectedVariant, "the package's selected variant was missing from the inventory API").toBeTruthy()
+
+    const restoreProduct = async (priceMinor: number) => {
+      const restored = await page.request.put(`${baseURL}/api/v1/products/${simpleItem!.product_id}`, {
+        headers,
+        data: {
+          price_minor: priceMinor,
+          stock: originalProduct!.stock ?? null,
+          manage_stock: Boolean(originalProduct!.manage_stock),
+          stock_status: originalProduct!.stock_status ?? "instock",
+          is_available: originalProduct!.is_available ?? true,
+          is_sold_out: Boolean(originalProduct!.is_sold_out),
+        },
+      })
+      expect(restored.status(), "could not restore the disposable product fixture").toBe(200)
+    }
+    const restoreVariantStock = async () => {
+      const restored = await page.request.patch(`${baseURL}/api/v1/variants/${selectedVariant!.id}`, {
+        headers,
+        data: {
+          stock: selectedVariant!.stock ?? null,
+          manage_stock: Boolean(selectedVariant!.manage_stock),
+          stock_status: selectedVariant!.stock_status ?? "instock",
+        },
+      })
+      expect(restored.status(), "could not restore the disposable variant inventory").toBe(200)
+    }
+
+    try {
+      const updatePrice = await page.request.put(`${baseURL}/api/v1/products/${simpleItem!.product_id}`, {
+        headers,
+        data: { price_minor: repricedMinor },
+      })
+      expect(updatePrice.status(), "could not change the catalog price during the cart session").toBe(200)
+
+      await page.reload({ waitUntil: "domcontentloaded" })
+      const repricedRow = page.locator(".sfc-cart-line").filter({ hasText: simpleItem!.name })
+      await expect(repricedRow).toBeVisible()
+      const repricedUiAmount = repricedRow.locator(".sfc-cart-line__price")
+      await expect(repricedUiAmount).toBeVisible()
+
+      const repricedCartResponse = await page.request.get(`${baseURL}/api/v1/cart`, { headers })
+      expect(repricedCartResponse.status()).toBe(200)
+      const repricedCartPayload = await repricedCartResponse.json() as {
+        data?: {
+          items?: Array<{ id: number; quantity: number; product: { id: number } }>
+          pricing?: { subtotal_minor?: number; lines?: Array<{ id: number; unit_price_minor: number }> }
+        }
+      }
+      const repricedCart = repricedCartPayload.data
+      const repricedLine = repricedCart?.items?.find((line) => line.product.id === simpleItem!.product_id)
+      const repricedLinePrice = repricedCart?.pricing?.lines?.find((line) => line.id === repricedLine?.id)?.unit_price_minor
+      expect(Number(repricedLinePrice), "the server cart did not recalculate its live unit price").toBeGreaterThan(0)
+      await expect.poll(async () => amountOf(await repricedUiAmount.innerText()), {
+        message: "the signed-in cart continued showing its stale package-card price",
+      }).toBe(Number(repricedLinePrice))
+
+      const repricedQuoteResponse = await page.request.post(`${baseURL}/api/v1/public/packages/quote`, {
+        data: { items: bundle!.items.map((item) => ({
+          product_id: item.product_id,
+          product_variant_id: item.product_variant_id ?? null,
+          quantity: 2,
+        })) },
+      })
+      expect(repricedQuoteResponse.status()).toBe(200)
+      const repricedQuotePayload = await repricedQuoteResponse.json() as { data?: { subtotal_minor?: number; package_discount_minor?: number } }
+      const serverSubtotal = Number(repricedQuotePayload.data?.subtotal_minor)
+      expect(serverSubtotal).toBe(Number(repricedCart?.pricing?.subtotal_minor))
+      expect(serverSubtotal).toBeGreaterThan(Number(quotePayload.data?.subtotal_minor) * 2)
+
+      // Stock is changed after package addition. Checkout must reject the now-unavailable
+      // line, then succeed once stock is restored; a package add cannot reserve old stock.
+      const soldOutUpdate = await page.request.put(`${baseURL}/api/v1/products/${simpleItem!.product_id}`, {
+        headers,
+        data: { stock: 0, manage_stock: true, stock_status: "outofstock" },
+      })
+      expect(soldOutUpdate.status(), "could not change the cart product's stock state").toBe(200)
+      const staleCartCheckout = await page.request.post(`${baseURL}/api/v1/checkout`, {
+        headers,
+        data: {
+          recipient_name: "خریدار آزمون",
+          customer_phone: "09121234567",
+          address_line: "خیابان آزمون",
+          shipping_address: "تهران",
+          shipping_state_code: "IR:TE",
+          shipping_city: "تهران",
+          coupon_code: couponCode,
+        },
+      })
+      expect(staleCartCheckout.status(), "checkout accepted an item marked out of stock after package addition").toBe(422)
+      const stockFailurePayload = await staleCartCheckout.json() as { errors?: Record<string, unknown> }
+      expect(stockFailurePayload.errors?.stock, "the stock change did not produce a stock validation error").toBeTruthy()
+      await restoreProduct(repricedMinor)
+
+      const finalSessionResponse = await page.request.get(`${baseURL}/api/v1/checkout/session`, { headers })
+      expect(finalSessionResponse.status()).toBe(200)
+      const finalSessionPayload = await finalSessionResponse.json() as {
+        data?: { totals?: {
+          subtotal_minor?: number
+          coupon_discount_minor?: number
+          membership_discount?: { discount_minor?: number } | null
+          package_discount_minor?: number
+          discount_minor?: number
+        } | null }
+      }
+      const finalTotals = finalSessionPayload.data?.totals
+      expect(finalTotals, "the repriced checkout quote is missing").toBeTruthy()
+      expect(Number(finalTotals!.subtotal_minor)).toBe(serverSubtotal)
+      const finalDiscount = Number(finalTotals!.discount_minor)
+      const finalCoupon = Number(finalTotals!.coupon_discount_minor)
+      const finalMembership = Number(finalTotals!.membership_discount?.discount_minor)
+      const finalPackage = Number(finalTotals!.package_discount_minor)
+      expect(finalCoupon).toBeGreaterThan(0)
+      expect(finalMembership).toBeGreaterThan(0)
+      expect(finalPackage).toBeGreaterThan(0)
+      expect(finalDiscount).toBe(finalCoupon + finalMembership + finalPackage)
+      expect(finalDiscount).toBeLessThanOrEqual(serverSubtotal)
+
+      const orderResponse = await page.request.post(`${baseURL}/api/v1/checkout`, {
+        headers,
+        data: {
+          recipient_name: "خریدار آزمون",
+          customer_phone: "09121234567",
+          address_line: "خیابان آزمون",
+          shipping_address: "تهران",
+          shipping_state_code: "IR:TE",
+          shipping_city: "تهران",
+          coupon_code: couponCode,
+        },
+      })
+      expect(orderResponse.status(), "the signed-in package checkout did not create an order").toBe(201)
+      const orderPayload = await orderResponse.json() as {
+        data?: {
+          id: number
+          subtotal_minor: number
+          discount_minor: number
+          items?: Array<{ product_id: number; product_variant_id?: number | null; quantity: number; unit_price_minor: number }>
+          meta?: {
+            coupon_discount_minor?: number
+            membership_discount?: { discount_minor?: number }
+            package_discount?: { discount_minor?: number }
+          }
+        }
+      }
+      const order = orderPayload.data
+      expect(Number(order?.id), "the created order has no id").toBeGreaterThan(0)
+      expect(Number(order?.subtotal_minor)).toBe(serverSubtotal)
+      expect(Number(order?.discount_minor)).toBe(finalDiscount)
+      expect(order?.items).toHaveLength(bundle!.items.length)
+      const repricedOrderItem = order?.items?.find((line) => line.product_id === simpleItem!.product_id)
+      expect(Number(repricedOrderItem?.unit_price_minor), "the order used a stale client/package price").toBe(Number(repricedLinePrice))
+      expect(repricedOrderItem?.quantity).toBe(2)
+      expect(Number(order?.meta?.coupon_discount_minor)).toBe(finalCoupon)
+      expect(Number(order?.meta?.membership_discount?.discount_minor)).toBe(finalMembership)
+      expect(Number(order?.meta?.package_discount?.discount_minor)).toBe(finalPackage)
+    } finally {
+      await restoreProduct(Number(originalProduct!.price_minor))
+      await restoreVariantStock()
+    }
 
     const catalogResponse = await page.request.get(`${baseURL}/api/v1/public/catalog?limit=60`)
     expect(catalogResponse.status(), "the public catalog API did not respond").toBe(200)

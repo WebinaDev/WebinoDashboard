@@ -213,7 +213,8 @@ function LiveSearch({
   const ajaxActive = settings.ajaxSearch && (!narrow || settings.ajaxSearchMobile)
 
   useEffect(() => {
-    setHistory(readHistory())
+    const timer = window.setTimeout(() => setHistory(readHistory()), 0)
+    return () => window.clearTimeout(timer)
   }, [])
 
   useEffect(() => {

@@ -471,7 +471,7 @@ export function ShippingZonesPanel() {
               dir="ltr"
               className="border-input bg-background min-h-24 w-full rounded-md border p-2 font-mono text-xs"
               defaultValue={boxesToText(global.packaging?.boxes)}
-              placeholder="S|20|15|10|2000|15000"
+              placeholder={t("shipping.packaging_boxes_placeholder")}
               onBlur={(e) =>
                 saveGlobal.mutate({
                   ...global,
@@ -490,7 +490,7 @@ export function ShippingZonesPanel() {
               dir="ltr"
               className="border-input bg-background min-h-20 w-full rounded-md border p-2 font-mono text-xs"
               defaultValue={boxesToText(global.packaging?.envelopes)}
-              placeholder="A4|32|23|2|500|5000"
+              placeholder={t("shipping.packaging_envelopes_placeholder")}
               onBlur={(e) =>
                 saveGlobal.mutate({
                   ...global,

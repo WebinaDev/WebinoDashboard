@@ -4,7 +4,7 @@
  * Theme = tokens (CSS variables, light + dark pair, system mode via prefers-color-scheme) + per-theme CSS
  * (resume-widgets.css). Language: prop `lang` or the page language (runtime.lang) → fa = RTL + Jalali, en = LTR + Gregorian. */
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
 
 import { durationLabel, faDigits, formatResumeDate, type ResumeDate } from "../../../modules/resume/lib/jalali"
 import { optLabel, RESUME_THEMES, tr, trList } from "../../../modules/resume/lib/schema"
@@ -51,11 +51,11 @@ const UI = {
   fa: { about: "درباره من", contacts: "راه‌های ارتباطی", experience: "سوابق کاری", education: "تحصیلات و تجربیات آکادمیک", honors: "افتخارات", publications: "نشرها",
     certifications: "گواهینامه‌ها", skills: "مهارت‌ها", languages: "زبان‌ها", portfolio: "نمونه‌کارها", stats: "در یک نگاه", testimonials: "توصیه‌نامه‌ها", volunteering: "فعالیت‌های داوطلبانه",
     courses: "دوره‌ها", present: "اکنون", to: "تا", contact: "تماس با من", work: "نمونه‌کارها", sample: "نمونه", cta: "بیایید چیزی بسازیم", ctaBody: "برای همکاری، پروژه یا مشاوره در دسترسم.",
-    open: "آماده همکاری", pdf: "دانلود رزومه (به‌زودی)", view: "مشاهده", code: "کد", credential: "مشاهده مدرک", more: "بیشتر", less: "کمتر" },
+    open: "آماده همکاری", pdf: "دانلود رزومه (به‌زودی)", pdfHint: "دانلود PDF در نسخه بعدی در دسترس خواهد بود", view: "مشاهده", code: "کد", credential: "مشاهده مدرک", more: "بیشتر", less: "کمتر" },
   en: { about: "About", contacts: "Contact", experience: "Experience", education: "Education", honors: "Honors & Awards", publications: "Publications",
     certifications: "Certifications", skills: "Skills", languages: "Languages", portfolio: "Portfolio", stats: "At a glance", testimonials: "Recommendations", volunteering: "Volunteering",
     courses: "Courses", present: "Present", to: "–", contact: "Contact me", work: "Portfolio", sample: "Sample", cta: "Let's build something", ctaBody: "Available for collaboration, projects and consulting.",
-    open: "Open to work", pdf: "Download résumé (soon)", view: "View", code: "Code", credential: "Show credential", more: "More", less: "Less" },
+    open: "Open to work", pdf: "Download résumé (soon)", pdfHint: "PDF download will be available in a future release", view: "View", code: "Code", credential: "Show credential", more: "More", less: "Less" },
 }
 type Lang = "fa" | "en"
 type Ctx = { lang: Lang; t: (typeof UI)["fa"]; cal: "auto" | "jalali" | "gregorian"; data: ResumePayload; media: (id: unknown) => string | null; num: (x: string | number) => string }
@@ -376,11 +376,11 @@ export function ResumeWidget({ widget }: { widget: WidgetNode }) {
   const p = P(widget)
   const pl = s(p, "lang", "auto")
   const lang: Lang = pl === "fa" || pl === "en" ? pl : runtime.lang === "en" || runtime.lang === "fa" ? runtime.lang : data?.settings?.default_lang === "en" ? "en" : "fa"
-  const ctx = useMemo<Ctx | null>(() => (data ? {
+  const ctx: Ctx | null = data ? {
     lang, t: UI[lang], data, cal: (data.settings?.date_calendar as Ctx["cal"]) ?? "auto",
     media: (id) => (typeof id === "number" ? data.media?.[String(id)]?.url ?? null : null),
     num: (x) => (lang === "fa" ? faDigits(x) : String(x)),
-  } : null), [data, lang])
+  } : null
   const w = { ...widget, props: { ...p, anchor_id: s(p, "anchor_id") || ANCHORS[widget.type] || "" } }
   if (!ctx) return <Scope w={w} data={null} lang={lang}><div className="rz-skel" aria-busy="true" /></Scope>
   const title = TITLES[widget.type] ? ctx.t[TITLES[widget.type]] : undefined
@@ -404,7 +404,7 @@ export function ResumeWidget({ widget }: { widget: WidgetNode }) {
     case "resume.testimonials": body = <Testimonials c={ctx} p={pr} />; break
     case "resume.volunteering": body = <SimpleGrid rows={ctx.data.volunteering} c={ctx} p={pr} list={s(pr, "variant") !== "cards"} render={(r) => <><h3>{tr(r, "role", lang)}</h3><p className="rz-co">{[tr(r, "organization", lang), tr(r, "cause", lang), period(r, ctx)].filter(Boolean).join(" · ")}</p>{tr(r, "description", lang) ? <p className="rz-desc">{tr(r, "description", lang)}</p> : null}</>} />; break
     case "resume.courses": body = <SimpleGrid rows={ctx.data.courses} c={ctx} p={pr} list={s(pr, "variant") !== "grid"} render={(r) => <><h3>{tr(r, "name", lang)}</h3><p className="rz-co">{[tr(r, "institution", lang), formatResumeDate(r.date as ResumeDate, lang, ctx.cal)].filter(Boolean).join(" · ")}</p></>} />; break
-    case "resume.download_pdf": body = <button type="button" className="rz-btn" disabled title="Phase 2">{s(pr, "label") || ctx.t.pdf}</button>; break
+    case "resume.download_pdf": body = <button type="button" className="rz-btn" disabled title={ctx.t.pdfHint}>{s(pr, "label") || ctx.t.pdf}</button>; break
     default: body = null
   }
   return <Scope w={w} data={data} lang={lang} title={title}>{body}</Scope>

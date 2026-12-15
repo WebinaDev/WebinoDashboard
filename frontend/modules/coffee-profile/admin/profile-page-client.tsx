@@ -244,7 +244,7 @@ export default function ProfilePageClient({ route: _route }: { route: ResolvedAd
             className="border-input bg-background min-h-28 w-full rounded-md border px-3 py-2 text-sm"
             value={beansText}
             onChange={(e) => setBeansText(e.target.value)}
-            placeholder="Arabica,250000"
+            placeholder={t("bean_pricing_placeholder")}
           />
           <Button disabled={savePricing.isPending} onClick={() => savePricing.mutate()}>
             {tCommon("save")}

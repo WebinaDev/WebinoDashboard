@@ -1271,26 +1271,64 @@ jobs:
           # otherwise spend the budget and fail with "too many attempts" instead of
           # exercising the theme editor.
           echo "=== obtain the admin session once ==="
-          ADMIN_COOKIE=$(docker run --rm --network host -v "$PWD:/src" -w /src "$PW_IMAGE" \
+          ADMIN_SESSION=$(docker run --rm --network host -v "$PWD:/src" -w /src "$PW_IMAGE" \
             node -e '
               const t = async () => {
-                const r = await fetch("http://127.0.0.1:3080/api/v1/auth/login", {
+                const login = await fetch("http://127.0.0.1:3080/api/v1/auth/login", {
                   method: "POST",
                   headers: { "content-type": "application/json", accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
                   body: JSON.stringify({ email: "admin@example.com", password: "password" }),
                 });
-                const cookies = r.headers.getSetCookie?.() || [];
+                const payload = await login.json().catch(() => null);
+                const data = payload?.data ?? payload;
+                const cookies = login.headers.getSetCookie?.() || [];
                 const auth = cookies.map((c) => c.split(";")[0]).find((c) => c.startsWith("webino_auth_token="));
-                console.log("login status", r.status);
-                if (auth) console.log("COOKIE=" + auth.slice("webino_auth_token=".length));
+                const token = auth?.slice("webino_auth_token=".length);
+                console.log("login status", login.status);
+                if (!login.ok || !token) throw new Error("admin login did not return an auth cookie");
+
+                let password = "password";
+                if (data?.password_must_change) {
+                  const next = "password2";
+                  const changed = await fetch("http://127.0.0.1:3080/api/v1/auth/change-password", {
+                    method: "POST",
+                    headers: {
+                      "authorization": `Bearer ${token}`,
+                      "content-type": "application/json",
+                      accept: "application/json",
+                      "X-Requested-With": "XMLHttpRequest",
+                    },
+                    body: JSON.stringify({ current_password: password, password: next, password_confirmation: next }),
+                  });
+                  const changeBody = await changed.json().catch(() => null);
+                  console.log("required password change status", changed.status);
+                  if (!changed.ok) throw new Error(`required password change failed: ${JSON.stringify(changeBody)}`);
+                  password = next;
+                }
+
+                const gateResponse = await fetch("http://127.0.0.1:3080/api/v1/auth/gate", {
+                  headers: { "authorization": `Bearer ${token}`, accept: "application/json" },
+                });
+                const gatePayload = await gateResponse.json().catch(() => null);
+                const gate = gatePayload?.data ?? gatePayload;
+                if (!gateResponse.ok || !gate?.authenticated || gate.password_must_change) {
+                  throw new Error(`admin session did not pass the password gate: ${JSON.stringify(gatePayload)}`);
+                }
+                console.log("COOKIE=" + token);
+                console.log("PASSWORD=" + password);
               };
-              t().catch((e) => console.log("login failed", e.message));
-            ' 2>/dev/null | sed -n 's/^COOKIE=//p' | head -1)
-          if [ -n "$ADMIN_COOKIE" ]; then
-            echo "admin session obtained (${#ADMIN_COOKIE} chars)"
+              t().catch((e) => console.log("ERROR=" + e.message));
+            ')
+          echo "$ADMIN_SESSION" | sed '/^COOKIE=/d; /^PASSWORD=/d'
+          ADMIN_COOKIE=$(printf '%s\n' "$ADMIN_SESSION" | sed -n 's/^COOKIE=//p' | head -1)
+          ADMIN_PASSWORD=$(printf '%s\n' "$ADMIN_SESSION" | sed -n 's/^PASSWORD=//p' | head -1)
+          if [ -n "$ADMIN_COOKIE" ] && [ -n "$ADMIN_PASSWORD" ]; then
+            echo "admin session obtained (${#ADMIN_COOKIE} chars); password gate completed"
+            sed -i "s/^PLAYWRIGHT_ADMIN_PASSWORD=.*/PLAYWRIGHT_ADMIN_PASSWORD=$ADMIN_PASSWORD/" "$RUNNER_TEMP/e2e.env"
+            echo "PLAYWRIGHT_ADMIN_NEW_PASSWORD=$ADMIN_PASSWORD" >> "$RUNNER_TEMP/e2e.env"
             echo "PLAYWRIGHT_ADMIN_COOKIE=$ADMIN_COOKIE" >> "$RUNNER_TEMP/e2e.env"
           else
-            echo "::warning::could not obtain an admin session; the builder spec will log in itself"
+            echo "::warning::could not obtain an admin session that passes the password-change gate"
           fi
 
           echo "=== specs ==="

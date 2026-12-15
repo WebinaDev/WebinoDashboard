@@ -116,7 +116,7 @@ export function BotConnectionPanel({ provider }: { provider: LiveBotProvider }) 
               className="font-mono text-xs"
               value={proxyUrl}
               onChange={(e) => setProxyDraft({ provider, value: e.target.value })}
-              placeholder="socks5://127.0.0.1:1080"
+              placeholder={t("connection.proxyPlaceholder")}
             />
             <p className="text-muted-foreground text-xs">{t("connection.proxyHint")}</p>
           </div>

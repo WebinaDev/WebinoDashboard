@@ -683,7 +683,7 @@ export function ShopArchiveSettingsPanel() {
             <Label>{t("shop_archive.filter_attrs")}</Label>
             <Input
               dir="ltr"
-              placeholder="pa_colors, pa_size"
+              placeholder={t("shop_archive.filter_attrs_placeholder")}
               value={Array.isArray(draft.filter_attribute_slugs) ? draft.filter_attribute_slugs.join(", ") : ""}
               onChange={(e) => {
                 const raw = e.target.value.trim()

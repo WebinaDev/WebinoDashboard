@@ -210,7 +210,7 @@ export default function BuilderCollectionsPage(_props: { route: ResolvedAdminRou
               <p className="text-muted-foreground text-xs">{t("fields_hint")}</p>
               <fieldset className="grid gap-2 rounded-xl border p-3">
                 <legend className="px-1 text-xs font-semibold">{t("seo")}</legend>
-                <label className="grid gap-1 text-xs">{t("seo_title_template")}<input className="h-9 rounded-md border px-2" placeholder="{title} | {collection}" value={draft.seo.title_template ?? ""} onChange={(e) => setDraft({ ...draft, seo: { ...draft.seo, title_template: e.target.value } })} /></label>
+                <label className="grid gap-1 text-xs">{t("seo_title_template")}<input className="h-9 rounded-md border px-2" placeholder={t("seo_title_template_placeholder")} value={draft.seo.title_template ?? ""} onChange={(e) => setDraft({ ...draft, seo: { ...draft.seo, title_template: e.target.value } })} /></label>
                 <label className="grid gap-1 text-xs">{t("seo_description_field")}
                   <select className="h-9 rounded-md border px-2" value={draft.seo.description_field ?? ""} onChange={(e) => setDraft({ ...draft, seo: { ...draft.seo, description_field: e.target.value } })}>
                     <option value="">{t("auto")}</option>
