@@ -1138,11 +1138,32 @@ test.describe("classic storefront — public shop", () => {
     })
 
     test("package widget keeps its item list, live price and add action usable on mobile", async ({ page }) => {
+      // Read the disposable store's real package once, then replay that response
+      // to the browser. This keeps the mobile-layout assertion deterministic when
+      // a browser-side fetch transiently fails; live API pricing and package-add
+      // behaviour are also covered by the desktop specs above.
+      const packageResponse = await page.request.get(`${baseURL}/api/v1/public/packages`)
+      expect(packageResponse.status(), "the public package API did not respond").toBe(200)
+      const packagePayload = await packageResponse.json() as {
+        data?: { items?: Array<{ id: number; title: string; final_total_minor: number; items: unknown[] }> }
+      }
+      const bundle = packagePayload.data?.items?.find((item) => item.title === "پکیج نمونهٔ فروشگاه")
+      expect(bundle, "the mobile layout fixture must come from the live seeded package").toBeTruthy()
+      expect(bundle!.items).toHaveLength(2)
+      await page.route("**/api/v1/public/packages", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(packagePayload),
+        })
+      })
+
       await reachable(page)
       const widget = page.locator(".sc-pack").first()
       await expect(widget, "the mobile builder template omitted its package widget").toBeVisible({ timeout: 15_000 })
+      await expect(widget).toContainText(bundle!.title)
       await expect(widget.locator(".sc-pack__items > li")).toHaveCount(2)
-      await expect(widget.locator(".sc-pack__total strong")).toBeVisible()
+      await expect.poll(async () => amountOf(await widget.locator(".sc-pack__total strong").innerText())).toBe(bundle!.final_total_minor)
       await expect(widget.locator(".sc-pack__timer")).toContainText(/زمان باقی‌مانده/)
       const button = widget.getByRole("button", { name: "افزودن پکیج نمونه" })
       await expect(button).toBeVisible()
