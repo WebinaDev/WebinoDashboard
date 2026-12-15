@@ -585,10 +585,12 @@ jobs:
           echo "=== base tree: artisan smoke test ==="
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" php artisan --version
+          # The full suite can exceed PHP CLI's 128 MiB default; apply the same
+          # bounded memory limit to both trees so the comparison reaches PHPUnit.
           # Same vendor, same phpunit.xml (sqlite :memory:), only the source tree differs.
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$BASE_TREE/backend:/app" -w /app "$PHP_IMAGE" \
-            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/base-junit.xml' > "$RUNNER_TEMP/base.log" 2>&1
+            sh -lc 'php -d memory_limit=512M artisan test --no-ansi --log-junit /app/storage/base-junit.xml' > "$RUNNER_TEMP/base.log" 2>&1
           echo "base EXIT=$?"
           tail -25 "$RUNNER_TEMP/base.log"
           cp "$BASE_TREE/backend/storage/base-junit.xml" "$RUNNER_TEMP/base-junit.xml" 2>/dev/null \
@@ -626,7 +628,7 @@ jobs:
           set +e
           docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
             -v "$PWD/backend:/app" -w /app "$PHP_IMAGE" \
-            sh -lc 'php artisan test --no-ansi --log-junit /app/storage/branch-junit.xml' > "$RUNNER_TEMP/branch.log" 2>&1
+            sh -lc 'php -d memory_limit=512M artisan test --no-ansi --log-junit /app/storage/branch-junit.xml' > "$RUNNER_TEMP/branch.log" 2>&1
           echo "branch EXIT=$?"
           tail -15 "$RUNNER_TEMP/branch.log"
           cp backend/storage/branch-junit.xml "$RUNNER_TEMP/branch-junit.xml" 2>/dev/null \

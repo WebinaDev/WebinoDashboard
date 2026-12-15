@@ -378,7 +378,9 @@ test.describe("classic storefront — public shop", () => {
     await couponInput.fill(couponCode)
     await page.locator(".sc-cart__coupon button").click()
     const couponRow = page.locator(".sc-cart__totals-coupon-discount").filter({ hasText: couponCode })
-    const memberRow = page.locator(".sc-cart__totals-membership-discount").filter({ hasText: "عضویت" })
+    // The localized label says "اشتراک ویژه" rather than the literal "عضویت";
+    // target the semantic row so this assertion is language-agnostic.
+    const memberRow = page.locator(".sc-cart__totals-membership-discount")
     await expect(couponRow, "the visible cart did not apply the coupon").toBeVisible()
     await expect(memberRow, "the visible cart did not show the membership discount").toBeVisible()
     await expect(packageRow).toBeVisible()
